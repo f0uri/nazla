@@ -97,7 +97,9 @@ data class Strings(
     val systemApp: String,
     val back: String,
     val whyThisLevel: String,
-    val appItself: String
+    val appItself: String,
+    val soundFeedback: String,
+    val soundFeedbackSub: String
 )
 
 val ArStrings = Strings(
@@ -190,7 +192,9 @@ val ArStrings = Strings(
     systemApp = "تطبيق نظام",
     back = "رجوع",
     whyThisLevel = "علاش هاد المستوى",
-    appItself = "هاد التطبيق"
+    appItself = "هاد التطبيق",
+    soundFeedback = "الصوت والاهتزاز",
+    soundFeedbackSub = "نقرة خفيفة مع كل ضغطة"
 )
 
 val EnStrings = Strings(
@@ -283,7 +287,9 @@ val EnStrings = Strings(
     systemApp = "System app",
     back = "Back",
     whyThisLevel = "Why this level",
-    appItself = "This app"
+    appItself = "This app",
+    soundFeedback = "Sound and haptics",
+    soundFeedbackSub = "A light click on every tap"
 )
 
 val LocalStrings = staticCompositionLocalOf { ArStrings }

@@ -24,11 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.youssef.nazla.BuildConfig
 import com.youssef.nazla.data.Settings
+import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.LocalStrings
 import com.youssef.nazla.ui.NazlaViewModel
 import com.youssef.nazla.ui.components.GroupCard
@@ -54,6 +56,7 @@ fun SettingsScreen(
     val theme by vm.settings.theme.collectAsState()
     val hideSystem by vm.settings.hideSystem.collectAsState()
     val autoScan by vm.settings.autoScan.collectAsState()
+    val feedbackOn by vm.settings.feedback.collectAsState()
     val lastScan by vm.lastScan.collectAsState()
     val update by vm.update.collectAsState()
 
@@ -113,6 +116,14 @@ fun SettingsScreen(
                                 if (checked) Settings.THEME_DARK else Settings.THEME_LIGHT
                             )
                         }
+                    }
+                )
+                IosRow(
+                    label = s.soundFeedback,
+                    sublabel = s.soundFeedbackSub,
+                    showDivider = true,
+                    trailing = {
+                        IosSwitch(checked = feedbackOn) { vm.settings.setFeedback(it) }
                     }
                 )
                 IosRow(
@@ -202,6 +213,7 @@ fun SettingsScreen(
 
 @Composable
 private fun UpdateBanner(title: String, sub: String, action: String?, onAction: () -> Unit) {
+    val view = LocalView.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -240,7 +252,10 @@ private fun UpdateBanner(title: String, sub: String, action: String?, onAction: 
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(Color(0x38FFFFFF))
-                    .clickable(onClick = onAction)
+                    .clickable {
+                        Feedback.tap(view)
+                        onAction()
+                    }
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(

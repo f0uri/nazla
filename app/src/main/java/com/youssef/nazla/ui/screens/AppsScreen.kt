@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -42,6 +43,7 @@ import com.youssef.nazla.data.AppFacts
 import com.youssef.nazla.data.PermGroup
 import com.youssef.nazla.data.RiskLevel
 import com.youssef.nazla.risk.PermissionCopy
+import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.LocalStrings
 import com.youssef.nazla.ui.NazlaViewModel
 import com.youssef.nazla.ui.components.AppIcon
@@ -61,6 +63,7 @@ private enum class Filter { ALL, HIGH, CAMERA, MIC, LOCATION }
 fun AppsScreen(vm: NazlaViewModel, onOpenApp: (AppFacts) -> Unit) {
     val palette = LocalNazla.current
     val s = LocalStrings.current
+    val view = LocalView.current
     val apps by vm.apps.collectAsState()
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(Filter.ALL) }
@@ -175,7 +178,10 @@ fun AppsScreen(vm: NazlaViewModel, onOpenApp: (AppFacts) -> Unit) {
                     color = NazlaColors.Accent,
                     fontFamily = NazlaFonts,
                     modifier = Modifier
-                        .clickable { byName = !byName }
+                        .clickable {
+                            Feedback.tap(view)
+                            byName = !byName
+                        }
                         .padding(start = 8.dp)
                 )
             }
@@ -198,7 +204,10 @@ fun AppsScreen(vm: NazlaViewModel, onOpenApp: (AppFacts) -> Unit) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenApp(app) }
+                            .clickable {
+                            Feedback.tap(view)
+                            onOpenApp(app)
+                        }
                             .padding(horizontal = 16.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

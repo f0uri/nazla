@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import com.youssef.nazla.data.PackageRepository
 import com.youssef.nazla.data.RiskLevel
+import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.LocalStrings
 import com.youssef.nazla.ui.levelName
 import com.youssef.nazla.ui.theme.LocalNazla
@@ -66,6 +68,7 @@ fun Modifier.glassyPress(
     pressedScale: Float = 0.95f,
     onClick: () -> Unit
 ): Modifier {
+    val view = LocalView.current
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
@@ -81,7 +84,10 @@ fun Modifier.glassyPress(
         .clip(shape)
         .background(LocalNazla.current.ink.copy(alpha = veil), shape)
         .graphicsLayer(scaleX = scale, scaleY = scale)
-        .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+        .clickable(interactionSource = interactionSource, indication = null) {
+            Feedback.tap(view)
+            onClick()
+        }
 }
 
 @Composable
@@ -93,13 +99,17 @@ fun IosSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         label = "knob"
     )
     val interaction = remember { MutableInteractionSource() }
+    val view = LocalView.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         modifier = Modifier
             .size(width = 51.dp, height = 31.dp)
             .clip(CircleShape)
             .background(if (checked) NazlaColors.Green else palette.fill)
-            .clickable(interactionSource = interaction, indication = null) { onCheckedChange(!checked) },
+            .clickable(interactionSource = interaction, indication = null) {
+                Feedback.tap(view)
+                onCheckedChange(!checked)
+            },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -455,6 +465,7 @@ fun ScreenTitle(text: String, trailing: (@Composable () -> Unit)? = null) {
 @Composable
 fun BackTopBar(title: String, onBack: () -> Unit, backIcon: ImageVector) {
     val palette = LocalNazla.current
+    val view = LocalView.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -465,7 +476,10 @@ fun BackTopBar(title: String, onBack: () -> Unit, backIcon: ImageVector) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onBack),
+                .clickable {
+                    Feedback.tap(view)
+                    onBack()
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(backIcon, contentDescription = null, tint = palette.ink, modifier = Modifier.size(24.dp))

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,9 @@ fun NazlaRoot(vm: NazlaViewModel, dark: Boolean, onRecreate: () -> Unit) {
     val apps by vm.apps.collectAsState()
     val scanning by vm.scanning.collectAsState()
     val update by vm.update.collectAsState()
+    val feedbackOn by vm.settings.feedback.collectAsState()
+
+    SideEffect { Feedback.enabled = feedbackOn }
 
     var tab by remember { mutableStateOf(NazlaTab.HOME) }
     var detailPackage by remember { mutableStateOf<String?>(null) }

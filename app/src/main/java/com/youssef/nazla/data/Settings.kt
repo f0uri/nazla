@@ -21,6 +21,9 @@ class Settings(context: Context) {
     private val _autoScan = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SCAN, true))
     val autoScan: StateFlow<Boolean> = _autoScan
 
+    private val _feedback = MutableStateFlow(prefs.getBoolean(KEY_FEEDBACK, true))
+    val feedback: StateFlow<Boolean> = _feedback
+
     fun setTheme(value: Int) {
         prefs.edit().putInt(KEY_THEME, value).apply()
         _theme.value = value
@@ -41,6 +44,11 @@ class Settings(context: Context) {
         _autoScan.value = value
     }
 
+    fun setFeedback(value: Boolean) {
+        prefs.edit().putBoolean(KEY_FEEDBACK, value).apply()
+        _feedback.value = value
+    }
+
     fun languageTag(): String = prefs.getString(KEY_LANG, "ar") ?: "ar"
 
     companion object {
@@ -51,5 +59,6 @@ class Settings(context: Context) {
         private const val KEY_LANG = "lang"
         private const val KEY_HIDE_SYSTEM = "hide_system"
         private const val KEY_AUTO_SCAN = "auto_scan"
+        private const val KEY_FEEDBACK = "feedback"
     }
 }
