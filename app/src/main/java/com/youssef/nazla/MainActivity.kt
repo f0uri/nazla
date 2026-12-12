@@ -65,7 +65,9 @@ class MainActivity : ComponentActivity() {
     /** Share from Instagram: text/plain carrying the reel link. */
     private fun handleShare(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            ?: intent.getStringExtra(Intent.EXTRA_HTML_TEXT)
+            ?: return
         val code = Regex("instagram\\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]{5,})")
             .find(text)?.groupValues?.get(1) ?: return
         vm.setLink("https://www.instagram.com/reel/$code/")

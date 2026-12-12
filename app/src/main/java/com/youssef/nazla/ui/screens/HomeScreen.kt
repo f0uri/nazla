@@ -70,6 +70,49 @@ fun HomeScreen(vm: NazlaViewModel, dark: Boolean, onToggleTheme: () -> Unit, onO
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 120.dp)
     ) {
         item {
+            val status = when (val current = state) {
+                is NazlaViewModel.UiState.Analyzing -> s.analyzing to -1
+                is NazlaViewModel.UiState.Downloading -> (s.downloading + " " + current.progress + "%") to current.progress
+                is NazlaViewModel.UiState.Done -> s.downloaded to -1
+                else -> null
+            }
+            if (status != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(CircleShape)
+                        .background(palette.ink)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(NazlaColors.Accent)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = status.first,
+                        color = palette.bg,
+                        fontSize = 13.sp,
+                        fontFamily = NazlaFonts,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (status.second >= 0) {
+                        Text(
+                            text = status.second.toString() + "%",
+                            color = palette.bg,
+                            fontSize = 13.sp,
+                            fontFamily = NazlaFonts
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
             ScreenTitle(text = s.appName) {
                 IconCircle(
                     icon = if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
