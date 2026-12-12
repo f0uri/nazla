@@ -38,7 +38,8 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           ffmpeg -f lavfi -i testsrc=size=720x1280:rate=30:duration=30 -c:v libx264 -pix_fmt yuv420p /tmp/vertical.mp4 -y -loglevel error
           ffmpeg -f lavfi -i testsrc=size=1280x720:rate=30:duration=30 -c:v libx264 -pix_fmt yuv420p /tmp/wide.mp4 -y -loglevel error
-          ls -l /tmp/vertical.mp4 /tmp/wide.mp4
+          ffmpeg -f lavfi -i testsrc=size=720x720:rate=30:duration=30 -c:v libx264 -pix_fmt yuv420p /tmp/square.mp4 -y -loglevel error
+          ls -l /tmp/vertical.mp4 /tmp/wide.mp4 /tmp/square.mp4
       - name: Run
         uses: reactivecircus/android-emulator-runner@v2
         with:

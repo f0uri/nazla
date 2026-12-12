@@ -540,7 +540,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     fun checkQuietly() {
         viewModelScope.launch {
             runCatching { updateChecker.check() }.onSuccess { info ->
-                if (info != null) {
+                if (info != null && info.versionCode > BuildConfig.VERSION_CODE.toLong()) {
                     _update.value = UpdateState.Available(info)
                     runCatching { updateChecker.notifyOnce(info) }
                 }

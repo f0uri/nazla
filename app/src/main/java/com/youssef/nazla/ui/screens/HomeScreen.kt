@@ -1,5 +1,12 @@
 package com.youssef.nazla.ui.screens
 
+import com.youssef.nazla.ui.theme.TypeSteps
+import com.youssef.nazla.ui.theme.LocalTextStep
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,9 +97,13 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
         onDispose { vm.stopPlayback() }
     }
 
+    // The bar floats over the list, so the list ends above it: bar height plus a
+    // 16 dp safety margin on top of the system navigation inset.
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barHeight = 56.dp * TypeSteps.ratio(LocalTextStep.current).coerceIn(1f, 1.7f)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = navBottom + barHeight + 14.dp + 16.dp)
     ) {
         if (updateState is UpdateState.Available || updateState is UpdateState.Downloading || updateState is UpdateState.Ready) {
             item {
@@ -212,67 +223,87 @@ private fun StatusReady(
     val ratio by vm.videoRatio.collectAsState()
     GroupCard(modifier = Modifier.padding(top = 16.dp)) {
         Column(modifier = Modifier.padding(14.dp)) {
-            // The frame takes the video's own aspect, so fit and fill are the same
-            // thing: no letterbox, no crop. A tall video scales down to fit instead.
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val r = if (ratio > 0f) ratio else 9f / 16f
-                val maxFrameHeight = maxHeight * 0.62f
-                val byWidth = maxWidth / r
-                val targetWidth = if (byWidth <= maxFrameHeight) maxWidth else maxFrameHeight * r
-                val targetHeight = if (byWidth <= maxFrameHeight) byWidth else maxFrameHeight
-                // A ratio change mid-playback resizes the frame smoothly.
-                val frameWidth by animateDpAsState(targetWidth, tween(220), label = "frameW")
-                val frameHeight by animateDpAsState(targetHeight, tween(220), label = "frameH")
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(frameWidth, frameHeight)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color.Black)
+            // The frame is the video's own shape: the width is the card, the height
+            // is width x (video height / video width), read from the player itself.
+            // Until those dimensions arrive the thumbnail's own shape holds the
+            // space, so the layout does not jump when the video size lands.
+            val thumb = ready.reel.thumbnail
+            val thumbPainter = coil3.compose.rememberAsyncImagePainter(model = thumb)
+            val thumbSize = thumbPainter.intrinsicSize
+            val thumbRatio =
+                if (thumbSize.width.isFinite() && thumbSize.height.isFinite() &&
+                    thumbSize.width > 0f && thumbSize.height > 0f
                 ) {
-                    androidx.compose.ui.viewinterop.AndroidView(
-                        factory = { context ->
-                            androidx.media3.ui.PlayerView(context).apply {
-                                useController = false
-                                player = vm.player
-                            }
-                        },
+                    thumbSize.width / thumbSize.height
+                } else {
+                    0f
+                }
+            val wanted = when {
+                ratio > 0f -> ratio
+                thumbRatio > 0f -> thumbRatio
+                else -> 9f / 16f
+            }
+            val frameRatio by animateFloatAsState(wanted, tween(220), label = "frameRatio")
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(frameRatio)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.Black)
+            ) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { context ->
+                        androidx.media3.ui.PlayerView(context).apply {
+                            useController = false
+                            // The frame already carries the video's ratio, so filling it
+                            // leaves no bar and crops nothing.
+                            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                            player = vm.player
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (ratio <= 0f && thumb.isNotEmpty()) {
+                    androidx.compose.foundation.Image(
+                        painter = thumbPainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { vm.togglePlayPause() }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { vm.togglePlayPause() }
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PlayerIconButton(
+                        icon = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        label = if (muted) s.playerUnmute else s.playerMute,
+                        onClick = vm::toggleMute
                     )
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    PlayerIconButton(
+                        icon = Icons.Rounded.Fullscreen,
+                        label = s.playerClose,
+                        onClick = vm::openPlayer
+                    )
+                }
+                if (playback?.playing != true) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         PlayerIconButton(
-                            icon = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                            label = if (muted) s.playerUnmute else s.playerMute,
-                            onClick = vm::toggleMute
+                            icon = Icons.Rounded.PlayArrow,
+                            label = s.mediaPlay,
+                            big = true,
+                            onClick = vm::togglePlayPause
                         )
-                        PlayerIconButton(
-                            icon = Icons.Rounded.Fullscreen,
-                            label = s.playerClose,
-                            onClick = vm::openPlayer
-                        )
-                    }
-                    if (playback?.playing != true) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            PlayerIconButton(
-                                icon = Icons.Rounded.PlayArrow,
-                                label = s.mediaPlay,
-                                big = true,
-                                onClick = vm::togglePlayPause
-                            )
-                        }
                     }
                 }
             }
@@ -547,11 +578,12 @@ private fun UpdateCard(state: UpdateState, onInstall: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 6.dp)
             .shadow(10.dp, shape)
             .clip(shape)
-            .background(p.card.copy(alpha = 0.45f))
-            .background(p.green.copy(alpha = 0.12f))
+            .background(p.green)
             .padding(16.dp)
     ) {
-        Text(text = x.noticeNewUpdate, color = p.label, style = NazlaType.headline)
+        // Dark ink on the green: it stays readable where white would wash out.
+        val ink = Color.Black.copy(alpha = 0.87f)
+        Text(text = x.noticeNewUpdate, color = ink, style = NazlaType.headline)
         val version = when (state) {
             is UpdateState.Available -> state.info.versionName
             is UpdateState.Ready -> state.info.versionName
@@ -560,7 +592,7 @@ private fun UpdateCard(state: UpdateState, onInstall: () -> Unit) {
         if (version.isNotEmpty()) {
             Text(
                 text = version,
-                color = p.label2,
+                color = Color.Black.copy(alpha = 0.62f),
                 style = NazlaType.rowSub,
                 modifier = Modifier.padding(top = 2.dp)
             )
@@ -572,18 +604,18 @@ private fun UpdateCard(state: UpdateState, onInstall: () -> Unit) {
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(p.label.copy(alpha = 0.12f))
+                    .background(Color.Black.copy(alpha = 0.12f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth((state.progress / 100f).coerceIn(0f, 1f))
                         .height(4.dp)
-                        .background(p.green)
+                        .background(Color.Black.copy(alpha = 0.55f))
                 )
             }
             Text(
                 text = state.progress.toString() + "%",
-                color = p.label2,
+                color = Color.Black.copy(alpha = 0.62f),
                 style = NazlaType.rowSub,
                 modifier = Modifier.padding(top = 6.dp)
             )
@@ -594,10 +626,10 @@ private fun UpdateCard(state: UpdateState, onInstall: () -> Unit) {
                 scale = 0.95f,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(p.label.copy(alpha = 0.12f))
+                    .background(Color.White.copy(alpha = 0.95f))
                     .padding(horizontal = 18.dp, vertical = 9.dp)
             ) {
-                Text(text = x.noticeInstall, color = p.accentText, style = NazlaType.subheadline)
+                Text(text = x.noticeInstall, color = ink, style = NazlaType.subheadline)
             }
         }
     }

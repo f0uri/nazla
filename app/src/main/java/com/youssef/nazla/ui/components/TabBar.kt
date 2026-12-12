@@ -64,7 +64,7 @@ fun FloatingTabBar(
             .height(barHeight)
             .shadow(10.dp, shape)
             .clip(shape)
-            .background(p.card.copy(alpha = 0.45f))
+            .background(p.card)
             .padding(5.dp)
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
