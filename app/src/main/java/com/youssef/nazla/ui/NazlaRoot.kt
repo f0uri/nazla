@@ -57,7 +57,12 @@ import kotlinx.coroutines.delay
 private val IslandEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 @Composable
-fun NazlaRoot(vm: NazlaViewModel, dark: Boolean, onRecreate: () -> Unit) {
+fun NazlaRoot(
+    vm: NazlaViewModel,
+    dark: Boolean,
+    onRecreate: () -> Unit,
+    initialTab: NazlaTab = NazlaTab.HOME
+) {
     val english by vm.settings.english.collectAsState()
     val soundOn by vm.settings.sound.collectAsState()
     val hapticsOn by vm.settings.haptics.collectAsState()
@@ -76,7 +81,7 @@ fun NazlaRoot(vm: NazlaViewModel, dark: Boolean, onRecreate: () -> Unit) {
     val confirm by vm.confirm.collectAsState()
     val picker by vm.languagePicker.collectAsState()
     val toast by vm.toast.collectAsState()
-    var tab by remember { mutableStateOf(NazlaTab.HOME) }
+    var tab by remember { mutableStateOf(initialTab) }
     var pendingCopy by remember { mutableStateOf<DownloadItem?>(null) }
 
     val createDoc = rememberLauncherForActivityResult(

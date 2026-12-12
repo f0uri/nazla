@@ -14,6 +14,7 @@ import com.youssef.nazla.data.Reel
 import com.youssef.nazla.data.VideoVariant
 import com.youssef.nazla.ui.NazlaRoot
 import com.youssef.nazla.ui.NazlaViewModel
+import com.youssef.nazla.ui.components.NazlaTab
 import com.youssef.nazla.ui.theme.NazlaTheme
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,13 +55,18 @@ class ScreensShot {
             .edit().putString("items", array.toString()).commit()
     }
 
-    private fun shot(name: String, dark: Boolean = false, setup: (NazlaViewModel) -> Unit = {}) {
+    private fun shot(
+        name: String,
+        dark: Boolean = false,
+        tab: NazlaTab = NazlaTab.HOME,
+        setup: (NazlaViewModel) -> Unit = {}
+    ) {
         val vm = NazlaViewModel(app())
         setup(vm)
         compose.setContent {
             NazlaTheme(darkTheme = dark) {
                 Box(Modifier.fillMaxSize()) {
-                    NazlaRoot(vm = vm, dark = dark, onRecreate = {})
+                    NazlaRoot(vm = vm, dark = dark, onRecreate = {}, initialTab = tab)
                 }
             }
         }
@@ -116,19 +122,19 @@ class ScreensShot {
     @Test
     fun library() {
         seedHistory(listOf(sample(0), sample(1), sample(2)))
-        shot("04-library")
+        shot("04-library", tab = NazlaTab.LIBRARY)
     }
 
     @Test
     fun libraryEmpty() {
         seedHistory(emptyList())
-        shot("05-library-empty")
+        shot("05-library-empty", tab = NazlaTab.LIBRARY)
     }
 
     @Test
     fun settings() {
         seedHistory(emptyList())
-        shot("06-settings")
+        shot("06-settings", tab = NazlaTab.SETTINGS)
     }
 
     @Test
@@ -140,13 +146,13 @@ class ScreensShot {
     @Test
     fun libraryDark() {
         seedHistory(listOf(sample(0), sample(1)))
-        shot("08-library-dark", dark = true)
+        shot("08-library-dark", dark = true, tab = NazlaTab.LIBRARY)
     }
 
     @Test
     fun settingsDark() {
         seedHistory(emptyList())
-        shot("09-settings-dark", dark = true)
+        shot("09-settings-dark", dark = true, tab = NazlaTab.SETTINGS)
     }
 
     @Test
@@ -166,7 +172,7 @@ class ScreensShot {
     fun miniPlayer() {
         val item = sample(1)
         seedHistory(listOf(item))
-        shot("12-mini") { vm ->
+        shot("12-mini", tab = NazlaTab.LIBRARY) { vm ->
             vm.debugState(
                 playback = NazlaViewModel.Playback(
                     item = item,
