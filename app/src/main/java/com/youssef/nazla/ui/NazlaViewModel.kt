@@ -210,10 +210,6 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             pendingLink = link
             return
         }
-        if (resolver.extractCode(link) == null) {
-            _stage.value = Stage.Failed("INVALID")
-            return
-        }
         // Debug builds only: a local file drives the same downstream path as a fetch,
         // so the player can be exercised without Instagram.
         if (BuildConfig.DEBUG && link.startsWith("file://")) {
@@ -227,6 +223,10 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             )
             _stage.value = Stage.Ready(reel, reel.videos.first())
             preview()
+            return
+        }
+        if (resolver.extractCode(link) == null) {
+            _stage.value = Stage.Failed("INVALID")
             return
         }
         job?.cancel()
