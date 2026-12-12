@@ -1,38 +1,34 @@
 package com.youssef.nazla.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,157 +36,163 @@ import androidx.compose.ui.unit.sp
 import com.youssef.nazla.data.DownloadItem
 import com.youssef.nazla.ui.LocalStrings
 import com.youssef.nazla.ui.NazlaViewModel
+import com.youssef.nazla.ui.components.CircleIconButton
+import com.youssef.nazla.ui.components.EmptyState
 import com.youssef.nazla.ui.components.GroupCard
+import com.youssef.nazla.ui.components.GroupFoot
+import com.youssef.nazla.ui.components.PressableBox
 import com.youssef.nazla.ui.components.RowDivider
 import com.youssef.nazla.ui.components.ScreenTitle
+import com.youssef.nazla.ui.components.TextButtonSmall
+import com.youssef.nazla.ui.components.Thumb
+import com.youssef.nazla.ui.formatBytes
 import com.youssef.nazla.ui.formatDate
-import com.youssef.nazla.ui.formatSize
 import com.youssef.nazla.ui.theme.LocalNazla
-import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
 
 @Composable
-fun LibraryScreen(vm: NazlaViewModel) {
-    val palette = LocalNazla.current
+fun LibraryScreen(vm: NazlaViewModel, dark: Boolean, onToggleTheme: () -> Unit) {
     val s = LocalStrings.current
-    val context = LocalContext.current
-    val items by vm.downloads.collectAsState()
-    var pendingDelete by remember { mutableStateOf<DownloadItem?>(null) }
-    var confirmClear by remember { mutableStateOf(false) }
+    val p = LocalNazla.current
+    val downloads by vm.downloads.collectAsState()
 
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 120.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 132.dp)
     ) {
         item {
-            ScreenTitle(text = s.library) {
-                if (items.isNotEmpty()) {
-                    Text(
-                        text = s.deleteAll,
-                        fontSize = 15.sp,
-                        color = NazlaColors.Accent,
-                        fontFamily = NazlaFonts,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .clickable { confirmClear = true }
+            ScreenTitle(
+                title = s.tabLibrary,
+                sub = s.navLibrarySub,
+                action = {
+                    CircleIconButton(
+                        icon = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        label = s.settingsDark,
+                        onClick = onToggleTheme
                     )
                 }
-            }
-            Text(
-                text = "${items.size}",
-                fontSize = 13.sp,
-                color = palette.mute,
-                fontFamily = NazlaFonts,
-                modifier = Modifier.padding(top = 2.dp)
             )
+            Spacer(Modifier.height(18.dp))
         }
-        if (items.isEmpty()) {
-            item {
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = s.emptyLibrary,
-                    fontSize = 15.sp,
-                    color = palette.mute,
+                    text = s.libraryTitle,
+                    color = p.label2,
+                    fontSize = 13.sp,
                     fontFamily = NazlaFonts,
-                    modifier = Modifier.padding(top = 28.dp)
+                    modifier = Modifier.weight(1f)
                 )
+                if (downloads.isNotEmpty()) {
+                    Text(
+                        text = downloads.size.toString(),
+                        color = p.label2,
+                        fontSize = 13.sp,
+                        fontFamily = NazlaFonts
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    TextButtonSmall(text = s.libraryClear, onClick = vm::askClearAll, danger = true)
+                }
             }
-        } else {
-            item {
-                GroupCard(modifier = Modifier.padding(top = 14.dp)) {
-                    items.forEachIndexed { index, item ->
-                        if (index > 0) RowDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(palette.fill),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = null,
-                                    tint = palette.ink,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { vm.play(item) }
-                            ) {
-                                Text(
-                                    text = item.title,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = palette.ink,
-                                    fontFamily = NazlaFonts,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${formatSize(item.sizeBytes)} · ${formatDate(item.savedAt, s.english)}",
-                                    fontSize = 13.sp,
-                                    color = palette.mute,
-                                    fontFamily = NazlaFonts,
-                                    maxLines = 1
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clickable { pendingDelete = item },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = s.delete,
-                                    tint = palette.highFg,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
+        }
+
+        item {
+            GroupCard {
+                if (downloads.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Rounded.VideoLibrary,
+                        title = s.libraryEmptyTitle,
+                        body = s.libraryEmptySub
+                    )
+                } else {
+                    downloads.forEachIndexed { index, item ->
+                        if (index > 0) RowDivider(startIndent = 82.dp)
+                        LibraryRow(
+                            item = item,
+                            english = s.english,
+                            onPlay = { vm.play(item) },
+                            onMore = { vm.openSheet(item) }
+                        )
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            GroupFoot(text = s.libraryFoot)
         }
     }
+}
 
-    pendingDelete?.let { item ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(s.deleteOneQuestion, fontFamily = NazlaFonts) },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.deleteItem(item.uri)
-                    pendingDelete = null
-                }) { Text(s.yes, fontFamily = NazlaFonts) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text(s.no, fontFamily = NazlaFonts) }
+@Composable
+private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit, onMore: () -> Unit) {
+    val p = LocalNazla.current
+    val s = LocalStrings.current
+    PressableBox(
+        onClick = onPlay,
+        scale = 1f,
+        pressedColor = p.fill,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Thumb(
+                url = item.thumbnail,
+                width = 56.dp,
+                height = 74.dp,
+                radius = 14.dp,
+                playIcon = Icons.Rounded.PlayArrow,
+                playIconSize = 18.dp
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title.ifEmpty { item.code },
+                    color = p.label,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = NazlaFonts,
+                    lineHeight = 22.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = listOfNotNull(
+                        formatBytes(item.sizeBytes).takeIf { it.isNotEmpty() },
+                        formatDate(item.savedAt, english).takeIf { it.isNotEmpty() }
+                    ).joinToString(" · "),
+                    color = p.label2,
+                    fontSize = 13.sp,
+                    fontFamily = NazlaFonts,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-        )
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(s.deleteAllQuestion, fontFamily = NazlaFonts) },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.clearAll()
-                    confirmClear = false
-                }) { Text(s.yes, fontFamily = NazlaFonts) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text(s.no, fontFamily = NazlaFonts) }
+            PressableBox(
+                onClick = onMore,
+                scale = 0.9f,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.MoreHoriz,
+                        contentDescription = s.sheetMore,
+                        tint = p.label3,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
-        )
+        }
     }
 }

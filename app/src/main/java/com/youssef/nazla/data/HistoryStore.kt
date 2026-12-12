@@ -43,7 +43,8 @@ class HistoryStore(context: Context) {
                     path = obj.optString("path"),
                     uri = obj.optString("uri"),
                     sizeBytes = obj.optLong("size"),
-                    savedAt = obj.optLong("savedAt")
+                    savedAt = obj.optLong("savedAt"),
+                    thumbnail = obj.optString("thumb")
                 )
             }
         }.getOrDefault(emptyList())
@@ -61,6 +62,7 @@ class HistoryStore(context: Context) {
                     put("uri", item.uri)
                     put("size", item.sizeBytes)
                     put("savedAt", item.savedAt)
+                    put("thumb", item.thumbnail)
                 }
             )
         }

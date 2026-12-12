@@ -1,31 +1,35 @@
 package com.youssef.nazla.ui.components
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,81 +38,228 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.youssef.nazla.ui.Feedback
-import com.youssef.nazla.ui.LocalStrings
 import com.youssef.nazla.ui.theme.LocalNazla
-import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
 
-/** The one press effect: shrink to .95 with a soft veil, like Naghma. */
+/** Every press goes through here: platform click, haptic tick, then the action. */
 @Composable
-fun Modifier.glassyPress(
-    shape: Shape,
-    interactionSource: MutableInteractionSource,
-    pressedVeil: Float = 0.12f,
-    pressedScale: Float = 0.95f,
-    onClick: () -> Unit
-): Modifier {
+fun pressFeedback(enabled: Boolean = true): () -> Unit {
     val view = LocalView.current
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(stiffness = 500f, dampingRatio = 0.7f),
-        label = "pressScale"
-    )
-    val veil by animateFloatAsState(
-        targetValue = if (pressed) pressedVeil else 0f,
-        animationSpec = tween(120),
-        label = "pressVeil"
-    )
-    return this
-        .clip(shape)
-        .background(LocalNazla.current.ink.copy(alpha = veil), shape)
-        .graphicsLayer(scaleX = scale, scaleY = scale)
-        .clickable(interactionSource = interactionSource, indication = null) {
-            Feedback.tap(view)
-            onClick()
+    return remember(view, enabled) {
+        {
+            if (enabled) Feedback.tap(view)
         }
+    }
 }
 
 @Composable
-fun IosSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val palette = LocalNazla.current
-    val offset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 2.dp,
-        animationSpec = spring(stiffness = 500f, dampingRatio = 0.8f),
-        label = "knob"
-    )
+fun PressableBox(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    scale: Float = 0.97f,
+    pressedColor: Color? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
     val interaction = remember { MutableInteractionSource() }
-    val view = LocalView.current
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val pressed by interaction.collectIsPressedAsState()
+    val animated by animateFloatAsState(
+        targetValue = if (pressed && enabled) scale else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+        label = "press"
+    )
+    val tick = pressFeedback(enabled)
     Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = animated
+                scaleY = animated
+            }
+            .then(
+                if (pressedColor != null) {
+                    Modifier.drawBehind { if (pressed && enabled) drawRect(pressedColor) }
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled
+            ) {
+                tick()
+                onClick()
+            },
+        content = content
+    )
+}
+
+@Composable
+fun GroupLabel(text: String, modifier: Modifier = Modifier) {
+    val p = LocalNazla.current
+    Text(
+        text = text,
+        color = p.label2,
+        fontSize = 13.sp,
+        fontFamily = NazlaFonts,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+fun GroupFoot(text: String, modifier: Modifier = Modifier) {
+    val p = LocalNazla.current
+    Text(
+        text = text,
+        color = p.label2,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
+        fontFamily = NazlaFonts,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)
+    )
+}
+
+@Composable
+fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalNazla.current
+    Column(
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(p.card),
+        content = content
+    )
+}
+
+@Composable
+fun RowDivider(startIndent: Dp = 16.dp) {
+    val p = LocalNazla.current
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.width(startIndent))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(0.5.dp)
+                .background(p.sep)
+        )
+    }
+}
+
+@Composable
+fun IconTile(icon: ImageVector, size: Dp = 29.dp, iconSize: Dp = 18.dp) {
+    val p = LocalNazla.current
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (p.dark) Color(0x33FA2D48) else p.tintSoft),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (p.dark) Color(0xFFFF8095) else p.tintInk,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
+fun InfoRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    sub: String? = null,
+    value: String? = null,
+    icon: ImageVector? = null,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null
+) {
+    val p = LocalNazla.current
+    val body: @Composable BoxScope.() -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (icon != null) IconTile(icon)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = p.label,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = NazlaFonts,
+                    lineHeight = 22.sp
+                )
+                if (sub != null) {
+                    Text(
+                        text = sub,
+                        color = p.label2,
+                        fontSize = 14.sp,
+                        fontFamily = NazlaFonts,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+            if (value != null) {
+                Text(text = value, color = p.label2, fontSize = 17.sp, fontFamily = NazlaFonts)
+            }
+            if (trailing != null) trailing()
+        }
+    }
+    if (onClick != null) {
+        PressableBox(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            scale = 1f,
+            pressedColor = p.fill,
+            content = body
+        )
+    } else {
+        Box(modifier = modifier.fillMaxWidth(), content = body)
+    }
+}
+
+@Composable
+fun NazlaSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    val p = LocalNazla.current
+    val offset by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.7f, stiffness = 900f), label = "switch")
+    val bg by animateColorAsState(if (checked) p.green else p.fill2, label = "switchColor")
+    PressableBox(
+        onClick = { onChange(!checked) },
+        enabled = enabled,
+        scale = 1f,
         modifier = Modifier
             .size(width = 51.dp, height = 31.dp)
             .clip(CircleShape)
-            .background(if (checked) NazlaColors.Green else palette.fill)
-            .clickable(interactionSource = interaction, indication = null) {
-                Feedback.tap(view)
-                onCheckedChange(!checked)
-            },
-        contentAlignment = Alignment.CenterStart
+            .background(bg)
     ) {
         Box(
             modifier = Modifier
-                .padding(start = if (rtl) 0.dp else offset, end = if (rtl) offset else 0.dp)
+                .padding(2.dp)
+                .offset(x = offset)
                 .size(27.dp)
                 .clip(CircleShape)
                 .background(Color.White)
@@ -117,20 +268,289 @@ fun IosSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
 }
 
 @Composable
-fun IosChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val palette = LocalNazla.current
-    val interaction = remember { MutableInteractionSource() }
-    Box(
+fun Segmented(left: String, right: String, leftSelected: Boolean, onSelect: (Boolean) -> Unit) {
+    val p = LocalNazla.current
+    Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(if (selected) NazlaColors.Accent else palette.fill)
-            .padding(horizontal = 15.dp, vertical = 8.dp)
-            .glassyPress(CircleShape, interaction, onClick = onClick),
-        contentAlignment = Alignment.Center
+            .background(p.fill)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        listOf(left to true, right to false).forEach { (label, isLeft) ->
+            val selected = leftSelected == isLeft
+            PressableBox(
+                onClick = { onSelect(isLeft) },
+                scale = 1f,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (selected) p.tint else Color.Transparent)
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) p.onTint else p.label,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = NazlaFonts
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PrimaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val p = LocalNazla.current
+    PressableBox(
+        onClick = onClick,
+        enabled = enabled,
+        scale = 0.975f,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(if (enabled) p.tint else p.tint.copy(alpha = 0.4f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = p.onTint, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                text = text,
+                color = p.onTint,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = NazlaFonts
+            )
+        }
+    }
+}
+
+@Composable
+fun SecondaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    onClick: () -> Unit
+) {
+    val p = LocalNazla.current
+    PressableBox(
+        onClick = onClick,
+        scale = 0.975f,
+        modifier = modifier
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(p.fill)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = p.label, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(text = text, color = p.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = NazlaFonts)
+        }
+    }
+}
+
+@Composable
+fun UrlField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    clearLabel: String,
+    pasteLabel: String,
+    onPaste: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalNazla.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(p.fill)
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    color = p.label3,
+                    fontSize = 17.sp,
+                    fontFamily = NazlaFonts
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = p.label,
+                    fontSize = 17.sp,
+                    fontFamily = NazlaFonts,
+                    textDirection = TextDirection.Ltr
+                ),
+                cursorBrush = SolidColor(p.tint),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (value.isNotEmpty()) {
+            PressableBox(
+                onClick = { onValueChange("") },
+                scale = 0.9f,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Close, contentDescription = clearLabel, tint = p.label2, modifier = Modifier.size(19.dp))
+                }
+            }
+        }
+        PressableBox(
+            onClick = onPaste,
+            scale = 0.9f,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.ContentPaste, contentDescription = pasteLabel, tint = p.tintInk, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun Badge(text: String, live: Boolean = false, modifier: Modifier = Modifier) {
+    val p = LocalNazla.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (live) p.green.copy(alpha = 0.18f) else p.fill)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
-            color = if (selected) Color.White else palette.ink,
+            color = if (live) p.green else p.label2,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = NazlaFonts
+        )
+    }
+}
+
+@Composable
+fun Thumb(
+    url: String?,
+    width: Dp,
+    height: Dp,
+    radius: Dp,
+    modifier: Modifier = Modifier,
+    playIcon: ImageVector? = null,
+    playIconSize: Dp = 18.dp
+) {
+    val p = LocalNazla.current
+    Box(
+        modifier = modifier
+            .size(width = width, height = height)
+            .clip(RoundedCornerShape(radius))
+            .background(Brush.linearGradient(listOf(p.purple, p.pink)))
+    ) {
+        if (!url.isNullOrEmpty()) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (playIcon != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x2E000000)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(playIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(playIconSize))
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
+    val p = LocalNazla.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 26.dp, vertical = 30.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(p.fill),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = p.label2, modifier = Modifier.size(30.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = title,
+            color = p.label,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = NazlaFonts,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = body,
+            color = p.label2,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+            fontFamily = NazlaFonts,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+fun TextButtonSmall(text: String, onClick: () -> Unit, danger: Boolean = false) {
+    val p = LocalNazla.current
+    PressableBox(
+        onClick = onClick,
+        scale = 1f,
+        modifier = Modifier
+            .clip(CircleShape)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = text,
+            color = if (danger) p.red else p.tintInk,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             fontFamily = NazlaFonts
@@ -139,307 +559,51 @@ fun IosChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun SectionHeader(text: String) {
-    val palette = LocalNazla.current
-    Text(
-        text = text,
-        fontSize = 13.sp,
-        color = palette.mute,
-        fontFamily = NazlaFonts,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 7.dp)
-    )
-}
-
-@Composable
-fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val palette = LocalNazla.current
-    Column(
+fun ScreenTitle(title: String, sub: String?, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    val p = LocalNazla.current
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(palette.card),
-        content = content
-    )
-}
-
-@Composable
-fun RowDivider() {
-    val palette = LocalNazla.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp)
-            .height(0.5.dp)
-            .background(palette.sep)
-    )
-}
-
-@Composable
-fun IosRow(
-    label: String,
-    sublabel: String? = null,
-    value: String? = null,
-    showDivider: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    trailing: @Composable (RowScope.() -> Unit)? = null
-) {
-    val palette = LocalNazla.current
-    val interaction = remember { MutableInteractionSource() }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (showDivider) RowDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (onClick != null) {
-                        Modifier.glassyPress(RoundedCornerShape(12.dp), interaction, onClick = onClick)
-                    } else {
-                        Modifier
-                    }
-                )
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+            .padding(start = 20.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = p.label,
+                fontSize = 34.sp,
+                lineHeight = 42.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = NazlaFonts
+            )
+            if (sub != null) {
                 Text(
-                    text = label,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
+                    text = sub,
+                    color = p.label2,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontFamily = NazlaFonts,
-                    color = palette.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.padding(top = 4.dp)
                 )
-                if (sublabel != null) {
-                    Text(
-                        text = sublabel,
-                        fontSize = 14.sp,
-                        color = palette.mute,
-                        fontFamily = NazlaFonts,
-                        maxLines = 2
-                    )
-                }
-            }
-            if (value != null) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = value,
-                    fontSize = 15.sp,
-                    color = palette.mute,
-                    fontFamily = NazlaFonts,
-                    maxLines = 1
-                )
-            }
-            if (trailing != null) {
-                Spacer(Modifier.width(8.dp))
-                trailing()
             }
         }
-    }
-}
-
-
-@Composable
-fun CtaButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val palette = LocalNazla.current
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(58.dp)
-            .clip(CircleShape)
-            .background(if (enabled) NazlaColors.Accent else palette.fill)
-            .then(
-                if (enabled) {
-                    Modifier.glassyPress(CircleShape, interaction, pressedScale = 0.97f, onClick = onClick)
-                } else {
-                    Modifier
-                }
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = if (enabled) Color.White else palette.mute,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = NazlaFonts,
-            textAlign = TextAlign.Center
-        )
+        if (action != null) action()
     }
 }
 
 @Composable
-fun IconCircle(icon: ImageVector, onClick: (() -> Unit)? = null) {
-    val palette = LocalNazla.current
-    val interaction = remember { MutableInteractionSource() }
-    Box(
+fun CircleIconButton(icon: ImageVector, label: String, onClick: () -> Unit, filled: Boolean = true) {
+    val p = LocalNazla.current
+    PressableBox(
+        onClick = onClick,
+        scale = 0.95f,
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(palette.fill)
-            .then(
-                if (onClick != null) {
-                    Modifier.glassyPress(CircleShape, interaction, onClick = onClick)
-                } else {
-                    Modifier
-                }
-            ),
-        contentAlignment = Alignment.Center
+            .background(if (filled) p.fill else Color.Transparent)
     ) {
-        Icon(icon, contentDescription = null, tint = palette.ink, modifier = Modifier.size(21.dp))
-    }
-}
-
-
-enum class NazlaTab { HOME, LIBRARY, SETTINGS }
-
-/** Floating glass pill tab bar, same shape as Naghma's. */
-@Composable
-fun BottomTabBar(
-    modifier: Modifier = Modifier,
-    current: NazlaTab,
-    homeIcon: ImageVector,
-    appsIcon: ImageVector,
-    settingsIcon: ImageVector,
-    hasBadge: Boolean,
-    onSelect: (NazlaTab) -> Unit
-) {
-    val palette = LocalNazla.current
-    val s = LocalStrings.current
-    val tabs = listOf(
-        Triple(NazlaTab.HOME, homeIcon, s.tabHome),
-        Triple(NazlaTab.LIBRARY, appsIcon, s.tabLibrary),
-        Triple(NazlaTab.SETTINGS, settingsIcon, s.tabSettings)
-    )
-    val index = tabs.indexOfFirst { it.first == current }.coerceAtLeast(0)
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(palette.bar)
-            .padding(5.dp)
-    ) {
-        val thumbWidth = (maxWidth - 10.dp) / 3
-        val x by animateDpAsState(
-            targetValue = if (rtl) thumbWidth * -index else thumbWidth * index,
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-            label = "thumb"
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .absoluteOffset(x = x)
-                .size(width = thumbWidth, height = 52.dp)
-                .clip(CircleShape)
-                .background(palette.thumb)
-        )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            tabs.forEach { (tab, icon, label) ->
-                val selected = tab == current
-                val interaction = remember { MutableInteractionSource() }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .glassyPress(RoundedCornerShape(16.dp), interaction) { onSelect(tab) }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = if (selected) NazlaColors.Accent else palette.mute,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        if (hasBadge && tab == NazlaTab.SETTINGS) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .absoluteOffset(x = 4.dp, y = (-2).dp)
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(NazlaColors.Green)
-                            )
-                        }
-                    }
-                    Text(
-                        text = label,
-                        color = if (selected) NazlaColors.Accent else palette.mute,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = NazlaFonts,
-                        maxLines = 1
-                    )
-                }
-            }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, tint = p.label, modifier = Modifier.size(23.dp))
         }
-    }
-}
-
-@Composable
-fun ScreenTitle(text: String, trailing: (@Composable () -> Unit)? = null) {
-    val palette = LocalNazla.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = text,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = NazlaFonts,
-            color = palette.ink,
-            modifier = Modifier.weight(1f)
-        )
-        trailing?.invoke()
-    }
-}
-
-@Composable
-fun BackTopBar(title: String, onBack: () -> Unit, backIcon: ImageVector) {
-    val palette = LocalNazla.current
-    val view = LocalView.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .clickable {
-                    Feedback.tap(view)
-                    onBack()
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(backIcon, contentDescription = null, tint = palette.ink, modifier = Modifier.size(24.dp))
-        }
-        Text(
-            text = title,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = NazlaFonts,
-            color = palette.ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(Modifier.size(40.dp))
-    }
-}
-
-@Composable
-fun FullScreenLoading(text: String) {
-    val palette = LocalNazla.current
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = text, color = palette.mute, fontSize = 15.sp, fontFamily = NazlaFonts)
     }
 }

@@ -15,14 +15,11 @@ class Settings(context: Context) {
     private val _english = MutableStateFlow(prefs.getString(KEY_LANG, "ar") == "en")
     val english: StateFlow<Boolean> = _english
 
-    private val _hideSystem = MutableStateFlow(prefs.getBoolean(KEY_HIDE_SYSTEM, true))
-    val hideSystem: StateFlow<Boolean> = _hideSystem
+    private val _sound = MutableStateFlow(prefs.getBoolean(KEY_SOUND, true))
+    val sound: StateFlow<Boolean> = _sound
 
-    private val _autoScan = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SCAN, true))
-    val autoScan: StateFlow<Boolean> = _autoScan
-
-    private val _feedback = MutableStateFlow(prefs.getBoolean(KEY_FEEDBACK, true))
-    val feedback: StateFlow<Boolean> = _feedback
+    private val _haptics = MutableStateFlow(prefs.getBoolean(KEY_HAPTICS, true))
+    val haptics: StateFlow<Boolean> = _haptics
 
     fun setTheme(value: Int) {
         prefs.edit().putInt(KEY_THEME, value).apply()
@@ -34,19 +31,14 @@ class Settings(context: Context) {
         _english.value = value
     }
 
-    fun setHideSystem(value: Boolean) {
-        prefs.edit().putBoolean(KEY_HIDE_SYSTEM, value).apply()
-        _hideSystem.value = value
+    fun setSound(value: Boolean) {
+        prefs.edit().putBoolean(KEY_SOUND, value).apply()
+        _sound.value = value
     }
 
-    fun setAutoScan(value: Boolean) {
-        prefs.edit().putBoolean(KEY_AUTO_SCAN, value).apply()
-        _autoScan.value = value
-    }
-
-    fun setFeedback(value: Boolean) {
-        prefs.edit().putBoolean(KEY_FEEDBACK, value).apply()
-        _feedback.value = value
+    fun setHaptics(value: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTICS, value).apply()
+        _haptics.value = value
     }
 
     fun languageTag(): String = prefs.getString(KEY_LANG, "ar") ?: "ar"
@@ -57,8 +49,7 @@ class Settings(context: Context) {
         const val THEME_DARK = 2
         private const val KEY_THEME = "theme"
         private const val KEY_LANG = "lang"
-        private const val KEY_HIDE_SYSTEM = "hide_system"
-        private const val KEY_AUTO_SCAN = "auto_scan"
-        private const val KEY_FEEDBACK = "feedback"
+        private const val KEY_SOUND = "sound"
+        private const val KEY_HAPTICS = "haptics"
     }
 }

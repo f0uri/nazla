@@ -1,23 +1,23 @@
 package com.youssef.nazla.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,213 +25,180 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.youssef.nazla.BuildConfig
-import com.youssef.nazla.data.Settings
-import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.LocalStrings
 import com.youssef.nazla.ui.NazlaViewModel
+import com.youssef.nazla.ui.components.Badge
+import com.youssef.nazla.ui.components.CircleIconButton
 import com.youssef.nazla.ui.components.GroupCard
-import com.youssef.nazla.ui.components.IosRow
-import com.youssef.nazla.ui.components.IosSwitch
+import com.youssef.nazla.ui.components.GroupFoot
+import com.youssef.nazla.ui.components.GroupLabel
+import com.youssef.nazla.ui.components.InfoRow
+import com.youssef.nazla.ui.components.NazlaSwitch
+import com.youssef.nazla.ui.components.RowDivider
 import com.youssef.nazla.ui.components.ScreenTitle
-import com.youssef.nazla.ui.components.SectionHeader
 import com.youssef.nazla.ui.theme.LocalNazla
-import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
 import com.youssef.nazla.update.UpdateState
 
 @Composable
-fun SettingsScreen(vm: NazlaViewModel, dark: Boolean, onRecreate: () -> Unit) {
-    val palette = LocalNazla.current
+fun SettingsScreen(vm: NazlaViewModel, dark: Boolean, onToggleTheme: () -> Unit) {
     val s = LocalStrings.current
-    val context = LocalContext.current
-    val hideSystemIgnored = Unit
-    val feedbackOn by vm.settings.feedback.collectAsState()
+    val p = LocalNazla.current
+    val english by vm.settings.english.collectAsState()
+    val sound by vm.settings.sound.collectAsState()
+    val haptics by vm.settings.haptics.collectAsState()
     val update by vm.update.collectAsState()
 
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 120.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 132.dp)
     ) {
-        item { ScreenTitle(text = s.settings) }
-
-        when (val state = update) {
-            is UpdateState.Available -> item {
-                UpdateBanner(
-                    title = s.updateFound,
-                    sub = state.info.versionName,
-                    action = s.download,
-                    onAction = { vm.downloadUpdate(state.info) }
-                )
-            }
-            is UpdateState.Downloading -> item {
-                UpdateBanner(title = "${s.updateDownloading} ${state.progress}%", sub = "", action = null, onAction = {})
-            }
-            is UpdateState.Ready -> item {
-                UpdateBanner(
-                    title = s.updateReady,
-                    sub = state.info.versionName,
-                    action = s.install,
-                    onAction = {
-                        if (vm.canInstall()) vm.installUpdate(state.file) else vm.openInstallPermission()
-                    }
-                )
-            }
-            is UpdateState.Failed -> item {
-                Text(
-                    text = s.updateFailed,
-                    fontSize = 13.sp,
-                    color = palette.mute,
-                    fontFamily = NazlaFonts,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
-            }
-            else -> Unit
+        item {
+            ScreenTitle(
+                title = s.tabSettings,
+                sub = s.navSettingsSub,
+                action = {
+                    CircleIconButton(
+                        icon = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        label = s.settingsDark,
+                        onClick = onToggleTheme
+                    )
+                }
+            )
+            Spacer(Modifier.height(18.dp))
         }
 
-        item { SectionHeader(s.appearance) }
         item {
+            GroupLabel(text = s.settingsAppearance)
             GroupCard {
-                IosRow(
-                    label = s.darkMode,
+                InfoRow(
+                    title = s.settingsDark,
+                    icon = Icons.Rounded.DarkMode,
                     trailing = {
-                        IosSwitch(checked = dark) { checked ->
-                            vm.settings.setTheme(if (checked) Settings.THEME_DARK else Settings.THEME_LIGHT)
-                        }
+                        NazlaSwitch(checked = dark, onChange = { on ->
+                            vm.settings.setTheme(
+                                if (on) com.youssef.nazla.data.Settings.THEME_DARK
+                                else com.youssef.nazla.data.Settings.THEME_LIGHT
+                            )
+                        })
                     }
                 )
-                IosRow(
-                    label = s.feedback,
-                    sublabel = s.feedbackSub,
-                    showDivider = true,
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+
+        item {
+            GroupLabel(text = s.settingsLanguage)
+            GroupCard {
+                InfoRow(
+                    title = s.settingsLanguageRow,
+                    icon = Icons.Rounded.Language,
+                    onClick = vm::openLanguagePicker,
                     trailing = {
-                        IosSwitch(checked = feedbackOn) { vm.settings.setFeedback(it) }
-                    }
-                )
-                IosRow(
-                    label = s.language,
-                    value = if (s.english) s.englishLabel else s.arabic,
-                    showDivider = true,
-                    onClick = {
-                        vm.settings.setEnglish(!s.english)
-                        onRecreate()
-                    }
-                )
-            }
-        }
-
-        item { SectionHeader(s.saveLocation) }
-        item {
-            GroupCard {
-                IosRow(label = "Movies/Nazla", value = "MP4")
-                IosRow(label = s.storageNote, showDivider = true)
-            }
-        }
-
-        item { SectionHeader(s.updates) }
-        item {
-            GroupCard {
-                IosRow(
-                    label = s.checkUpdate,
-                    value = when (update) {
-                        is UpdateState.Checking -> s.checking
-                        is UpdateState.UpToDate -> s.upToDate
-                        is UpdateState.Available, is UpdateState.Downloading, is UpdateState.Ready -> s.updateFound
-                        else -> null
-                    },
-                    onClick = { vm.checkUpdate() }
-                )
-                IosRow(
-                    label = s.version,
-                    value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                    showDivider = true
-                )
-            }
-        }
-
-        item { SectionHeader(s.about) }
-        item {
-            GroupCard {
-                IosRow(
-                    label = s.source,
-                    value = "GitHub",
-                    showDivider = false,
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/f0uri/nazla"))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (english) "English" else "العربية",
+                                color = p.label2,
+                                fontSize = 17.sp,
+                                fontFamily = NazlaFonts
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = p.label3,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 )
-                IosRow(label = s.resolverNote, showDivider = true)
             }
+            GroupFoot(text = s.settingsLanguageFoot)
+            Spacer(Modifier.height(20.dp))
+        }
+
+        item {
+            GroupLabel(text = s.settingsFeedback)
+            GroupCard {
+                InfoRow(
+                    title = s.settingsSound,
+                    icon = Icons.Rounded.VolumeUp,
+                    trailing = {
+                        NazlaSwitch(checked = sound, onChange = vm.settings::setSound)
+                    }
+                )
+                RowDivider(startIndent = 57.dp)
+                InfoRow(
+                    title = s.settingsHaptics,
+                    icon = Icons.Rounded.Vibration,
+                    trailing = {
+                        NazlaSwitch(checked = haptics, onChange = vm.settings::setHaptics)
+                    }
+                )
+            }
+            GroupFoot(text = s.settingsFeedbackFoot)
+            Spacer(Modifier.height(20.dp))
+        }
+
+        item {
+            GroupLabel(text = s.settingsUpdates)
+            GroupCard {
+                InfoRow(
+                    title = s.settingsCheck,
+                    sub = updateSub(update),
+                    icon = Icons.Rounded.Refresh,
+                    onClick = {
+                        when (val current = update) {
+                            is UpdateState.Available -> vm.downloadUpdate(current.info)
+                            is UpdateState.Ready -> vm.installUpdate(current.file)
+                            else -> vm.checkUpdate()
+                        }
+                    },
+                    trailing = {
+                        when (val current = update) {
+                            is UpdateState.Available -> Badge(text = current.info.versionName.ifEmpty { "new" }, live = true)
+                            is UpdateState.Ready -> Badge(text = s.settingsInstall, live = true)
+                            is UpdateState.Downloading -> Text(
+                                text = "${current.progress}%",
+                                color = p.label2,
+                                fontSize = 15.sp,
+                                fontFamily = NazlaFonts
+                            )
+                            else -> Unit
+                        }
+                    }
+                )
+                RowDivider(startIndent = 57.dp)
+                InfoRow(
+                    title = s.settingsVersion,
+                    icon = Icons.Rounded.Info,
+                    value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+
+        item {
+            GroupLabel(text = s.settingsAbout)
+            GroupFoot(text = s.settingsAboutFoot)
         }
     }
 }
 
 @Composable
-private fun UpdateBanner(title: String, sub: String, action: String?, onAction: () -> Unit) {
-    val view = LocalView.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(NazlaColors.Banner)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Download,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = NazlaFonts
-            )
-            if (sub.isNotEmpty()) {
-                Text(
-                    text = sub,
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 13.sp,
-                    fontFamily = NazlaFonts
-                )
-            }
-        }
-        if (action != null) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0x38FFFFFF))
-                    .clickable {
-                        Feedback.tap(view)
-                        onAction()
-                    }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = action,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = NazlaFonts
-                )
-            }
-        }
+private fun updateSub(state: UpdateState): String {
+    val s = LocalStrings.current
+    return when (state) {
+        is UpdateState.Idle -> s.settingsCheckIdle
+        is UpdateState.Checking -> s.settingsChecking
+        is UpdateState.UpToDate -> s.settingsUpToDate
+        is UpdateState.Available -> s.settingsAvailable.format(state.info.versionName)
+        is UpdateState.Downloading -> "${state.progress}%"
+        is UpdateState.Ready -> s.settingsUpdateReady.format(state.info.versionName)
+        is UpdateState.Failed -> s.settingsFailed
     }
 }

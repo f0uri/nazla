@@ -16,91 +16,95 @@ import androidx.compose.ui.unit.sp
 import com.youssef.nazla.R
 
 /**
- * Tokens taken from Naghma v1.0.11 (Theme.kt): system grey background,
- * white/dark cards, red accent #FA2D48, IBM Plex Sans Arabic.
- * Same family, different product.
+ * The tokens the approved design file uses, one for one:
+ * system grey background, white/dark cards, accent #FA2D48, IBM Plex Sans Arabic.
  */
 object NazlaColors {
-    val BgLight = Color(0xFFF2F2F7)
-    val CardLight = Color(0xFFFFFFFF)
-    val InkLight = Color(0xFF000000)
-    val MuteLight = Color(0xB83C3C43)
-    val SepLight = Color(0x293C3C43)
-    val FillLight = Color(0x1F767680)
-
-    val BgDark = Color(0xFF000000)
-    val CardDark = Color(0xFF1C1C1E)
-    val InkDark = Color(0xFFFFFFFF)
-    val MuteDark = Color(0x99EBEBF5)
-    val SepDark = Color(0x8C545458)
-    val FillDark = Color(0x3D767680)
-
     val Accent = Color(0xFFFA2D48)
+    val AccentInkLight = Color(0xFFD91E3A)
     val Green = Color(0xFF34C759)
-    val Amber = Color(0xFFFF9F0A)
     val Red = Color(0xFFFF3B30)
     val Blue = Color(0xFF0A84FF)
-    val Banner = Color(0xFF248A3D)
+    val Orange = Color(0xFFFF9500)
+    val Amber = Color(0xFFFFB86B)
 }
 
-data class NazlaPalette(
+data class Palette(
     val dark: Boolean,
     val bg: Color,
     val card: Color,
-    val ink: Color,
-    val mute: Color,
+    val cardElev: Color,
+    val label: Color,
+    val label2: Color,
+    val label3: Color,
     val sep: Color,
     val fill: Color,
-    val safeFg: Color,
-    val watchFg: Color,
-    val highFg: Color,
-    val infoFg: Color,
-    val safeBg: Color,
-    val watchBg: Color,
-    val highBg: Color,
-    val infoBg: Color,
-    val bar: Color,
-    val thumb: Color
+    val fill2: Color,
+    val tint: Color,
+    val tintInk: Color,
+    val tintSoft: Color,
+    val onTint: Color,
+    val green: Color,
+    val red: Color,
+    val blue: Color,
+    val orange: Color,
+    val purple: Color,
+    val pink: Color,
+    val mat: Color,
+    val tabbar: Color,
+    val nav: Color
 )
 
-val LightPalette = NazlaPalette(
+val LightPalette = Palette(
     dark = false,
-    bg = NazlaColors.BgLight,
-    card = NazlaColors.CardLight,
-    ink = NazlaColors.InkLight,
-    mute = NazlaColors.MuteLight,
-    sep = NazlaColors.SepLight,
-    fill = NazlaColors.FillLight,
-    safeFg = Color(0xFF1B7A32),
-    watchFg = Color(0xFF8A5200),
-    highFg = Color(0xFFC1121F),
-    infoFg = Color(0xFF0A63C4),
-    safeBg = Color(0x2434C759),
-    watchBg = Color(0x2EFF9F0A),
-    highBg = Color(0x21FF3B30),
-    infoBg = Color(0x1F0A84FF),
-    bar = Color(0xB8FFFFFF),
-    thumb = Color(0x12000000)
+    bg = Color(0xFFF2F2F7),
+    card = Color(0xFFFFFFFF),
+    cardElev = Color(0xFFFFFFFF),
+    label = Color(0xFF000000),
+    label2 = Color(0xB83C3C43),
+    label3 = Color(0x663C3C43),
+    sep = Color(0x293C3C43),
+    fill = Color(0x1F767680),
+    fill2 = Color(0x29767680),
+    tint = NazlaColors.Accent,
+    tintInk = NazlaColors.AccentInkLight,
+    tintSoft = Color(0x1AFA2D48),
+    onTint = Color(0xFFFFFFFF),
+    green = NazlaColors.Green,
+    red = NazlaColors.Red,
+    blue = NazlaColors.Blue,
+    orange = NazlaColors.Orange,
+    purple = Color(0xFF1C1C1E),
+    pink = NazlaColors.Accent,
+    mat = Color(0xB8FFFFFF),
+    tabbar = Color(0xB8FFFFFF),
+    nav = Color(0xD1F2F2F7)
 )
 
-val DarkPalette = NazlaPalette(
+val DarkPalette = Palette(
     dark = true,
-    bg = NazlaColors.BgDark,
-    card = NazlaColors.CardDark,
-    ink = NazlaColors.InkDark,
-    mute = NazlaColors.MuteDark,
-    sep = NazlaColors.SepDark,
-    fill = NazlaColors.FillDark,
-    safeFg = NazlaColors.Green,
-    watchFg = Color(0xFFFFB340),
-    highFg = Color(0xFFFF6961),
-    infoFg = Color(0xFF64A8FF),
-    safeBg = Color(0x2E34C759),
-    watchBg = Color(0x33FF9F0A),
-    highBg = Color(0x33FF3B30),
-    infoBg = Color(0x330A84FF),
-    bar = Color(0xB82C2C2E),
-    thumb = Color(0x1AFFFFFF)
+    bg = Color(0xFF000000),
+    card = Color(0xFF1C1C1E),
+    cardElev = Color(0xFF2C2C2E),
+    label = Color(0xFFFFFFFF),
+    label2 = Color(0x99EBEBF5),
+    label3 = Color(0x52EBEBF5),
+    sep = Color(0x8C545458),
+    fill = Color(0x3D767680),
+    fill2 = Color(0x52767680),
+    tint = NazlaColors.Accent,
+    tintInk = NazlaColors.Accent,
+    tintSoft = Color(0x29FA2D48),
+    onTint = Color(0xFFFFFFFF),
+    green = NazlaColors.Green,
+    red = NazlaColors.Red,
+    blue = NazlaColors.Blue,
+    orange = NazlaColors.Orange,
+    purple = Color(0xFF2C2C2E),
+    pink = NazlaColors.Accent,
+    mat = Color(0xB82C2C2E),
+    tabbar = Color(0xB82C2C2E),
+    nav = Color(0xD1000000)
 )
 
 val LocalNazla = staticCompositionLocalOf { LightPalette }
@@ -115,7 +119,7 @@ private fun style(size: Int, weight: FontWeight = FontWeight.Normal) = TextStyle
     fontFamily = NazlaFonts,
     fontSize = size.sp,
     fontWeight = weight,
-    lineHeight = (size * 1.35f).sp
+    lineHeight = (size * 1.3f).sp
 )
 
 private val NazlaTypography = Typography(
@@ -142,16 +146,16 @@ fun NazlaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
             primary = NazlaColors.Accent,
             background = palette.bg,
             surface = palette.card,
-            onBackground = palette.ink,
-            onSurface = palette.ink
+            onBackground = palette.label,
+            onSurface = palette.label
         )
     } else {
         lightColorScheme(
             primary = NazlaColors.Accent,
             background = palette.bg,
             surface = palette.card,
-            onBackground = palette.ink,
-            onSurface = palette.ink
+            onBackground = palette.label,
+            onSurface = palette.label
         )
     }
     CompositionLocalProvider(LocalNazla provides palette) {

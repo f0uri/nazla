@@ -22,7 +22,7 @@ class ReelDownloader(private val context: Context) {
     suspend fun download(
         reel: Reel,
         variant: VideoVariant,
-        onProgress: (Int) -> Unit
+        onProgress: (Long, Long) -> Unit
     ): DownloadItem = withContext(Dispatchers.IO) {
         val name = "nazla-${reel.code}-${System.currentTimeMillis()}.mp4"
         val connection = (URL(variant.url).openConnection() as HttpURLConnection).apply {
@@ -54,7 +54,7 @@ class ReelDownloader(private val context: Context) {
                         while (input.read(buffer).also { read = it } > 0) {
                             output.write(buffer, 0, read)
                             written += read
-                            if (total > 0) onProgress(((written * 100) / total).toInt().coerceIn(0, 100))
+                            onProgress(written, total)
                         }
                     }
                 } ?: throw IllegalStateException("no stream")
@@ -68,7 +68,8 @@ class ReelDownloader(private val context: Context) {
                     path = "Movies/Nazla/$name",
                     uri = uri.toString(),
                     sizeBytes = written,
-                    savedAt = System.currentTimeMillis()
+                    savedAt = System.currentTimeMillis(),
+                    thumbnail = reel.thumbnail
                 )
             } else {
                 @Suppress("DEPRECATION")
@@ -86,7 +87,7 @@ class ReelDownloader(private val context: Context) {
                         while (input.read(buffer).also { read = it } > 0) {
                             output.write(buffer, 0, read)
                             written += read
-                            if (total > 0) onProgress(((written * 100) / total).toInt().coerceIn(0, 100))
+                            onProgress(written, total)
                         }
                     }
                 }
@@ -97,7 +98,8 @@ class ReelDownloader(private val context: Context) {
                     path = file.absolutePath,
                     uri = Uri.fromFile(file).toString(),
                     sizeBytes = written,
-                    savedAt = System.currentTimeMillis()
+                    savedAt = System.currentTimeMillis(),
+                    thumbnail = reel.thumbnail
                 )
             }
         } finally {

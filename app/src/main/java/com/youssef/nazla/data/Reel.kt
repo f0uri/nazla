@@ -34,5 +34,9 @@ data class DownloadItem(
     val path: String,
     val uri: String,
     val sizeBytes: Long,
-    val savedAt: Long
-)
+    val savedAt: Long,
+    val thumbnail: String = ""
+) {
+    /** The page the reel came from, rebuilt from its code. */
+    val pageUrl: String get() = "https://www.instagram.com/reel/$code/"
+}

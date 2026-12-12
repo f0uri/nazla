@@ -20,8 +20,8 @@ android {
         applicationId = "com.youssef.nazla"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.1.1"
+        versionCode = 5
+        versionName = "1.2.0"
         resourceConfigurations += listOf("ar", "en")
     }
 
@@ -65,6 +65,11 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.maxHeapSize = "640m" }
+    }
+
     lint {
         abortOnError = true
         checkReleaseBuilds = true
@@ -79,6 +84,13 @@ android {
 
 kotlin {
     jvmToolchain(17)
+}
+
+// The screenshot harness renders screens on the JVM. It is not part of CI's release build.
+tasks.withType<Test>().configureEach {
+    if (name.contains("Release")) {
+        exclude("**/shots/**")
+    }
 }
 
 dependencies {
@@ -103,6 +115,13 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation(platform(libs.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     debugImplementation(libs.compose.ui.tooling)
 }

@@ -1,8 +1,15 @@
 package com.youssef.nazla.ui
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.youssef.nazla.BuildConfig
 import com.youssef.nazla.data.DownloadItem
 import com.youssef.nazla.data.HistoryStore
 import com.youssef.nazla.data.Reel
@@ -13,11 +20,11 @@ import com.youssef.nazla.data.VideoVariant
 import com.youssef.nazla.update.UpdateChecker
 import com.youssef.nazla.update.UpdateInfo
 import com.youssef.nazla.update.UpdateState
-import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -31,44 +38,274 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
     val downloads: StateFlow<List<DownloadItem>> = history.items
 
-    sealed class UiState {
-        data object Idle : UiState()
-        data object Analyzing : UiState()
-        data class Ready(val reel: Reel, val selected: VideoVariant) : UiState()
-        data class Downloading(val progress: Int) : UiState()
-        data class Done(val item: DownloadItem) : UiState()
-        data class Error(val key: String) : UiState()
+    sealed interface Stage {
+        data object Idle : Stage
+        data object Resolving : Stage
+        data class Ready(val reel: Reel, val variant: VideoVariant) : Stage
+        data class Saving(val percent: Int, val written: Long, val total: Long) : Stage
+        data class Saved(val item: DownloadItem) : Stage
+        data class Failed(val key: String) : Stage
     }
+
+    sealed interface Confirm {
+        data class Delete(val item: DownloadItem) : Confirm
+        data object ClearAll : Confirm
+    }
+
+    data class Playback(
+        val item: DownloadItem,
+        val streaming: Boolean,
+        val playing: Boolean,
+        val buffering: Boolean,
+        val positionMs: Long,
+        val durationMs: Long
+    ) {
+        val progress: Float
+            get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    }
+
+    private val _stage = MutableStateFlow<Stage>(Stage.Idle)
+    val stage: StateFlow<Stage> = _stage
 
     private val _link = MutableStateFlow("")
     val link: StateFlow<String> = _link
 
-    private val _state = MutableStateFlow<UiState>(UiState.Idle)
-    val state: StateFlow<UiState> = _state
+    private val _toast = MutableStateFlow<String?>(null)
+    val toast: StateFlow<String?> = _toast
+
+    private val _sheetItem = MutableStateFlow<DownloadItem?>(null)
+    val sheetItem: StateFlow<DownloadItem?> = _sheetItem
+
+    private val _confirm = MutableStateFlow<Confirm?>(null)
+    val confirm: StateFlow<Confirm?> = _confirm
+
+    private val _languagePicker = MutableStateFlow(false)
+    val languagePicker: StateFlow<Boolean> = _languagePicker
 
     private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val update: StateFlow<UpdateState> = _update
 
-    private var job: Job? = null
-    private var pendingLink: String? = null
+    private val _playerError = MutableStateFlow<String?>(null)
+    val playerError: StateFlow<String?> = _playerError
 
-    /** One player instance for the whole app, so the mini player resumes without reloading. */
+    private val _muted = MutableStateFlow(false)
+    val muted: StateFlow<Boolean> = _muted
+
+    /** One player for the whole app, so the mini player resumes where it stopped. */
     val player: ExoPlayer = ExoPlayer.Builder(application).build()
 
-    private val _playing = MutableStateFlow<DownloadItem?>(null)
-    val playing: StateFlow<DownloadItem?> = _playing
+    private val _playback = MutableStateFlow<Playback?>(null)
+    val playback: StateFlow<Playback?> = _playback
 
     private val _playerOpen = MutableStateFlow(false)
     val playerOpen: StateFlow<Boolean> = _playerOpen
 
+    private var job: Job? = null
+    private var pendingLink: String? = null
+    private var lastReel: Reel? = null
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
+            override fun onPlaybackStateChanged(playbackState: Int) = sync()
+            override fun onPlayerError(error: PlaybackException) {
+                val current = _playback.value ?: return
+                if (current.streaming) {
+                    _playerError.value = "EXPIRED"
+                    refreshStream()
+                } else {
+                    _playerError.value = "FAILED"
+                }
+            }
+        })
+        viewModelScope.launch {
+            while (isActive) {
+                if (_playback.value != null) sync()
+                delay(400)
+            }
+        }
+    }
+
+    private fun sync() {
+        val current = _playback.value ?: return
+        _playback.value = current.copy(
+            playing = player.isPlaying,
+            buffering = player.playbackState == Player.STATE_BUFFERING,
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            durationMs = player.duration.coerceAtLeast(0L)
+        )
+    }
+
+    /** Reads the clipboard and drops the first Instagram link it finds. */
+    fun pasteFromClipboard() {
+        val context = getApplication<Application>()
+        val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+        val text = clip?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+        if (text.isNullOrBlank()) {
+            _stage.value = Stage.Failed("EMPTY")
+            return
+        }
+        setLink(text.trim())
+    }
+
+    /** Screenshot harness only: puts the view model in a given state without any network. */
+    @androidx.annotation.VisibleForTesting
+    fun debugState(
+        stage: Stage? = null,
+        sheet: DownloadItem? = null,
+        confirm: Confirm? = null,
+        picker: Boolean? = null,
+        playback: Playback? = null,
+        open: Boolean? = null,
+        toastKey: String? = null
+    ) {
+        stage?.let { _stage.value = it }
+        sheet?.let { _sheetItem.value = it }
+        confirm?.let { _confirm.value = it }
+        picker?.let { _languagePicker.value = it }
+        playback?.let { _playback.value = it }
+        open?.let { _playerOpen.value = it }
+        toastKey?.let { _toast.value = it }
+    }
+
+    fun setLink(value: String) {
+        _link.value = value
+        val current = _stage.value
+        if (current is Stage.Failed || current is Stage.Saved) _stage.value = Stage.Idle
+    }
+
+    /** Share target and paste both land here. */
+    fun analyze() {
+        val link = _link.value.trim()
+        if (link.isEmpty()) {
+            _stage.value = Stage.Failed("EMPTY")
+            return
+        }
+        if (_stage.value is Stage.Saving) {
+            pendingLink = link
+            return
+        }
+        if (resolver.extractCode(link) == null) {
+            _stage.value = Stage.Failed("INVALID")
+            return
+        }
+        job?.cancel()
+        job = viewModelScope.launch {
+            _stage.value = Stage.Resolving
+            try {
+                val reel = resolver.resolve(link)
+                lastReel = reel
+                val variant = reel.best ?: reel.videos.firstOrNull()
+                if (variant == null) {
+                    _stage.value = Stage.Failed("NO_VIDEO")
+                } else {
+                    _stage.value = Stage.Ready(reel, variant)
+                }
+            } catch (e: ReelResolver.Failure) {
+                _stage.value = Stage.Failed(e.code)
+            } catch (e: Exception) {
+                _stage.value = Stage.Failed("NETWORK")
+            }
+        }
+    }
+
+    /** Streams the resolved CDN file. Nothing is written to the phone here. */
+    fun preview() {
+        val current = _stage.value
+        if (current !is Stage.Ready) return
+        _playerError.value = null
+        val item = DownloadItem(
+            code = current.reel.code,
+            title = current.reel.title,
+            author = current.reel.author,
+            path = "",
+            uri = current.variant.url,
+            sizeBytes = 0L,
+            savedAt = System.currentTimeMillis(),
+            thumbnail = current.reel.thumbnail
+        )
+        player.setMediaItem(MediaItem.fromUri(item.uri))
+        player.prepare()
+        player.playWhenReady = true
+        player.volume = if (_muted.value) 0f else 1f
+        _playback.value = Playback(item, streaming = true, playing = true, buffering = true, positionMs = 0L, durationMs = 0L)
+        _playerOpen.value = true
+    }
+
     fun play(item: DownloadItem) {
-        if (_playing.value?.uri != item.uri) {
+        _playerError.value = null
+        if (_playback.value?.item?.uri != item.uri) {
             player.setMediaItem(MediaItem.fromUri(item.uri))
             player.prepare()
         }
         player.playWhenReady = true
-        _playing.value = item
+        player.volume = if (_muted.value) 0f else 1f
+        _playback.value = Playback(item, streaming = false, playing = true, buffering = true, positionMs = player.currentPosition, durationMs = player.duration.coerceAtLeast(0L))
         _playerOpen.value = true
+    }
+
+    /** A signed CDN link expires; this asks the page again and keeps the position. */
+    private fun refreshStream() {
+        val reel = lastReel ?: return
+        viewModelScope.launch {
+            val at = player.currentPosition
+            val wasPlaying = player.isPlaying
+            runCatching { resolver.resolve(reel.pageUrl) }.onSuccess { fresh ->
+                lastReel = fresh
+                val variant = fresh.videos.firstOrNull { it.type == (reel.best?.type ?: 101) }
+                    ?: fresh.best
+                    ?: fresh.videos.firstOrNull()
+                if (variant != null) {
+                    player.setMediaItem(MediaItem.fromUri(variant.url))
+                    player.prepare()
+                    player.seekTo(at)
+                    player.playWhenReady = wasPlaying
+                    _playback.value = _playback.value?.copy(item = _playback.value!!.item.copy(uri = variant.url))
+                    _playerError.value = null
+                }
+            }
+        }
+    }
+
+    fun retryPlayback() {
+        _playerError.value = null
+        if (_playback.value?.streaming == true) refreshStream() else player.prepare()
+    }
+
+    fun download() {
+        val current = _stage.value
+        if (current !is Stage.Ready) return
+        val wantedType = current.variant.type
+        job?.cancel()
+        job = viewModelScope.launch {
+            _stage.value = Stage.Saving(0, 0L, 0L)
+            try {
+                val fresh = resolver.resolve(current.reel.pageUrl)
+                val variant = fresh.videos.firstOrNull { it.type == wantedType }
+                    ?: fresh.best
+                    ?: fresh.videos.firstOrNull()
+                    ?: throw IllegalStateException("no variant")
+                val item = downloader.download(fresh, variant) { written, total ->
+                    val percent = if (total > 0) ((written * 100) / total).toInt().coerceIn(0, 100) else 0
+                    _stage.value = Stage.Saving(percent, written, total)
+                }
+                history.add(item)
+                _stage.value = Stage.Saved(item)
+                pendingLink?.let { next ->
+                    pendingLink = null
+                    setLink(next)
+                    analyze()
+                }
+            } catch (e: Exception) {
+                _stage.value = Stage.Failed("DOWNLOAD")
+            }
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        _stage.value = Stage.Idle
+        _toast.value = "CANCELED"
     }
 
     fun openPlayer() {
@@ -79,112 +316,116 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         _playerOpen.value = false
     }
 
+    fun togglePlayPause() {
+        if (player.isPlaying) player.pause() else player.play()
+        sync()
+    }
+
     fun stopPlayback() {
         player.pause()
         player.clearMediaItems()
-        _playing.value = null
+        _playback.value = null
         _playerOpen.value = false
     }
 
-    fun togglePlayPause() {
-        if (player.isPlaying) player.pause() else player.play()
+    fun seekTo(fraction: Float) {
+        val duration = player.duration
+        if (duration > 0) player.seekTo((duration * fraction.coerceIn(0f, 1f)).toLong())
+        sync()
     }
 
-    override fun onCleared() {
-        player.release()
-        super.onCleared()
+    fun toggleMute() {
+        _muted.value = !_muted.value
+        player.volume = if (_muted.value) 0f else 1f
     }
 
-    fun setLink(value: String) {
-        _link.value = value
-        if (_state.value is UiState.Error || _state.value is UiState.Done) _state.value = UiState.Idle
+    fun showToast(key: String) {
+        _toast.value = key
     }
 
-    fun analyze() {
-        val link = _link.value.trim()
-        if (_state.value is UiState.Downloading) {
-            pendingLink = link
-            return
+    fun clearToast() {
+        _toast.value = null
+    }
+
+    fun openSheet(item: DownloadItem) {
+        _sheetItem.value = item
+    }
+
+    fun closeSheet() {
+        _sheetItem.value = null
+    }
+
+    fun askDelete(item: DownloadItem) {
+        _sheetItem.value = null
+        _confirm.value = Confirm.Delete(item)
+    }
+
+    fun askClearAll() {
+        _confirm.value = Confirm.ClearAll
+    }
+
+    fun dismissConfirm() {
+        _confirm.value = null
+    }
+
+    fun confirmDelete() {
+        val target = (_confirm.value as? Confirm.Delete)?.item ?: return
+        history.remove(target.uri)
+        _confirm.value = null
+        _toast.value = "DELETED"
+    }
+
+    fun confirmClearAll() {
+        history.clear()
+        _confirm.value = null
+        _toast.value = "CLEARED"
+    }
+
+    fun openLanguagePicker() {
+        _languagePicker.value = true
+    }
+
+    fun closeLanguagePicker() {
+        _languagePicker.value = false
+    }
+
+    fun shareLink(item: DownloadItem) {
+        _sheetItem.value = null
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, item.pageUrl)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (resolver.extractCode(link) == null) {
-            _state.value = UiState.Error("INVALID")
-            return
-        }
-        job?.cancel()
-        job = viewModelScope.launch {
-            _state.value = UiState.Analyzing
-            try {
-                val reel = resolver.resolve(link)
-                val variant = reel.best ?: reel.videos.first()
-                _state.value = UiState.Ready(reel, variant)
-            } catch (e: ReelResolver.Failure) {
-                _state.value = UiState.Error(e.code)
-            } catch (e: Exception) {
-                _state.value = UiState.Error("NETWORK")
-            }
-        }
-    }
-
-    fun selectVariant(variant: VideoVariant) {
-        val current = _state.value
-        if (current is UiState.Ready) _state.value = current.copy(selected = variant)
-    }
-
-    /** Streams the resolved CDN url. Signed links expire, so a download re-resolves first. */
-    fun preview() {
-        val current = _state.value
-        if (current !is UiState.Ready) return
-        player.setMediaItem(MediaItem.fromUri(current.selected.url))
-        player.prepare()
-        player.playWhenReady = true
-        _playing.value = DownloadItem(
-            code = current.reel.code,
-            title = current.reel.title,
-            author = current.reel.author,
-            path = "",
-            uri = current.selected.url,
-            sizeBytes = 0L,
-            savedAt = System.currentTimeMillis()
-        )
-        _playerOpen.value = true
-    }
-
-    fun download() {
-        val current = _state.value
-        if (current !is UiState.Ready) return
-        val wantedType = current.selected.type
-        job?.cancel()
-        job = viewModelScope.launch {
-            _state.value = UiState.Downloading(0)
-            try {
-                val fresh = resolver.resolve(current.reel.pageUrl)
-                val variant = fresh.videos.firstOrNull { it.type == wantedType }
-                    ?: fresh.best
-                    ?: fresh.videos.first()
-                val item = downloader.download(fresh, variant) { progress ->
-                    _state.value = UiState.Downloading(progress)
-                }
-                history.add(item)
-                _state.value = UiState.Done(item)
-                pendingLink?.let { next ->
-                    pendingLink = null
-                    setLink(next)
-                    analyze()
-                }
-            } catch (e: Exception) {
-                _state.value = UiState.Error("DOWNLOAD")
-            }
+        runCatching {
+            getApplication<Application>().startActivity(
+                Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
     }
 
-    fun cancel() {
-        job?.cancel()
-        _state.value = UiState.Idle
+    fun openInInstagram(item: DownloadItem) {
+        _sheetItem.value = null
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.pageUrl)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { getApplication<Application>().startActivity(intent) }
     }
 
-    fun deleteItem(uri: String) = history.remove(uri)
-
-    fun clearAll() = history.clear()
+    /** Copies the saved file to a folder the user picks, through the system document picker. */
+    fun copyTo(target: Uri, item: DownloadItem) {
+        _sheetItem.value = null
+        viewModelScope.launch {
+            val ok = runCatching {
+                val source = Uri.parse(item.uri)
+                getApplication<Application>().contentResolver.openInputStream(source)?.use { input ->
+                    getApplication<Application>().contentResolver.openOutputStream(target)?.use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: throw IllegalStateException("no source")
+            }.isSuccess
+            _toast.value = if (ok) "COPIED" else "COPY_FAILED"
+        }
+    }
 
     fun checkUpdate() {
         viewModelScope.launch {
@@ -192,7 +433,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching { updateChecker.check() }
             _update.value = result.fold(
                 onSuccess = { info ->
-                    if (info != null && info.versionCode > com.youssef.nazla.BuildConfig.VERSION_CODE.toLong()) {
+                    if (info != null && info.versionCode > BuildConfig.VERSION_CODE.toLong()) {
                         UpdateState.Available(info)
                     } else {
                         UpdateState.UpToDate
@@ -222,6 +463,8 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         if (updateChecker.canInstall()) updateChecker.install(file) else updateChecker.openInstallPermission()
     }
 
-    fun canInstall(): Boolean = updateChecker.canInstall()
-    fun openInstallPermission() = updateChecker.openInstallPermission()
+    override fun onCleared() {
+        player.release()
+        super.onCleared()
+    }
 }

@@ -1,0 +1,182 @@
+package com.youssef.nazla.shots
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.youssef.nazla.data.DownloadItem
+import com.youssef.nazla.data.Reel
+import com.youssef.nazla.data.VideoVariant
+import com.youssef.nazla.ui.NazlaRoot
+import com.youssef.nazla.ui.NazlaViewModel
+import com.youssef.nazla.ui.theme.NazlaTheme
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreensShot {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun app(): Application = ApplicationProvider.getApplicationContext()
+
+    private fun seedHistory(items: List<DownloadItem>) {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(
+                JSONObject().apply {
+                    put("code", item.code)
+                    put("title", item.title)
+                    put("author", item.author)
+                    put("path", item.path)
+                    put("uri", item.uri)
+                    put("size", item.sizeBytes)
+                    put("savedAt", item.savedAt)
+                    put("thumb", item.thumbnail)
+                }
+            )
+        }
+        app().getSharedPreferences("nazla_history", Application.MODE_PRIVATE)
+            .edit().putString("items", array.toString()).commit()
+    }
+
+    private fun shot(name: String, dark: Boolean = false, setup: (NazlaViewModel) -> Unit = {}) {
+        val vm = NazlaViewModel(app())
+        setup(vm)
+        compose.setContent {
+            NazlaTheme(darkTheme = dark) {
+                Box(Modifier.fillMaxSize()) {
+                    NazlaRoot(vm = vm, dark = dark, onRecreate = {})
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    private fun sample(index: Int) = DownloadItem(
+        code = "Dbdvl-LPCI$index",
+        title = listOf(
+            "ليلة في مراكش، من سطح المقهى",
+            "طريقة تحضير القهوة المقطرة في ثلاث دقائق",
+            "مشهد قصير من البحر عند الغروب"
+        )[index % 3],
+        author = "@youssef.m",
+        path = "Movies/Nazla/sample.mp4",
+        uri = "content://media/external/video/media/1$index",
+        sizeBytes = 12_400_000L + index * 1_300_000L,
+        savedAt = 1_765_000_000_000L - index * 86_400_000L,
+        thumbnail = ""
+    )
+
+    private fun reel() = Reel(
+        code = "Dbdvl-LPCI2",
+        pageUrl = "https://www.instagram.com/reel/Dbdvl-LPCI2/",
+        title = "ليلة في مراكش، من سطح المقهى",
+        author = "@youssef.m",
+        thumbnail = "",
+        videos = listOf(VideoVariant(101, "https://example.invalid/v.mp4", 1080))
+    )
+
+    @Test
+    fun homeIdle() {
+        seedHistory(listOf(sample(0), sample(1)))
+        shot("01-home-idle")
+    }
+
+    @Test
+    fun homeReady() {
+        seedHistory(emptyList())
+        shot("02-home-ready") { vm ->
+            vm.debugState(stage = NazlaViewModel.Stage.Ready(reel(), reel().videos.first()))
+        }
+    }
+
+    @Test
+    fun homeSaving() {
+        seedHistory(emptyList())
+        shot("03-home-saving") { vm ->
+            vm.debugState(stage = NazlaViewModel.Stage.Saving(46, 5_600_000L, 12_155_020L))
+        }
+    }
+
+    @Test
+    fun library() {
+        seedHistory(listOf(sample(0), sample(1), sample(2)))
+        shot("04-library")
+    }
+
+    @Test
+    fun libraryEmpty() {
+        seedHistory(emptyList())
+        shot("05-library-empty")
+    }
+
+    @Test
+    fun settings() {
+        seedHistory(emptyList())
+        shot("06-settings")
+    }
+
+    @Test
+    fun homeDark() {
+        seedHistory(listOf(sample(0)))
+        shot("07-home-dark", dark = true)
+    }
+
+    @Test
+    fun libraryDark() {
+        seedHistory(listOf(sample(0), sample(1)))
+        shot("08-library-dark", dark = true)
+    }
+
+    @Test
+    fun settingsDark() {
+        seedHistory(emptyList())
+        shot("09-settings-dark", dark = true)
+    }
+
+    @Test
+    fun sheet() {
+        val item = sample(0)
+        seedHistory(listOf(item))
+        shot("10-sheet") { vm -> vm.debugState(sheet = item) }
+    }
+
+    @Test
+    fun languagePicker() {
+        seedHistory(emptyList())
+        shot("11-language") { vm -> vm.debugState(picker = true) }
+    }
+
+    @Test
+    fun miniPlayer() {
+        val item = sample(1)
+        seedHistory(listOf(item))
+        shot("12-mini") { vm ->
+            vm.debugState(
+                playback = NazlaViewModel.Playback(
+                    item = item,
+                    streaming = false,
+                    playing = true,
+                    buffering = false,
+                    positionMs = 42_000L,
+                    durationMs = 96_000L
+                )
+            )
+        }
+    }
+}
