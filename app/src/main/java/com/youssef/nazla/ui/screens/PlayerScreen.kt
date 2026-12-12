@@ -64,6 +64,7 @@ import com.youssef.nazla.ui.formatDuration
 import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun PlayerScreen(vm: NazlaViewModel) {
     val s = LocalStrings.current

@@ -167,14 +167,24 @@ jobs:
           gradle --version
 
       - name: Render every screen
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace -Proborazzi.test.record=true
+        run: gradle :app:testDebugUnitTest --tests '*ScreensShot*' --no-daemon --stacktrace -Proborazzi.test.record=true
+
+      - name: List what was rendered
+        if: always()
+        run: |
+          echo "--- png files ---"
+          find . -name '*.png' -path '*roborazzi*' -print | head -40
+          echo "--- test results ---"
+          ls app/build/test-results/testDebugUnitTest/ 2>/dev/null || echo "no test results dir"
+          grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null || true
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: screens
-          path: app/build/outputs/roborazzi/
+          path: |
+            **/roborazzi/**
           if-no-files-found: warn
 
       - name: Show test failures
