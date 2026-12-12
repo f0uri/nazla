@@ -1,5 +1,6 @@
 package com.youssef.nazla.ui.components
 
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.LinearEasing
@@ -649,7 +650,7 @@ fun InlineTitle(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Floating update notice: نغمة's card radius and shadow, its green at the 12% fill. */
+/** Floating update notice: the app's card surface, its radius and its floating shadow. */
 @Composable
 fun FloatingUpdateNotice(
     text: String,
@@ -658,21 +659,38 @@ fun FloatingUpdateNotice(
     modifier: Modifier = Modifier
 ) {
     val p = LocalNazla.current
+    // Green in both themes, as asked: the app's card construction, its radius and its
+    // floating shadow, with the green fill instead of the surface colour.
     val shape = RoundedCornerShape(22.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .shadow(10.dp, shape)
             .clip(shape)
-            .background(p.card.copy(alpha = 0.45f))
-            .background(p.green.copy(alpha = 0.12f))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .background(p.green)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.FileDownload,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
         Text(
             text = text,
-            color = p.label,
+            color = Color.White,
             style = NazlaType.headline,
+            fontWeight = FontWeight.Bold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -683,10 +701,10 @@ fun FloatingUpdateNotice(
             scale = 0.95f,
             modifier = Modifier
                 .clip(CircleShape)
-                .background(p.label.copy(alpha = 0.12f))
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .background(Color.White)
+                .padding(horizontal = 18.dp, vertical = 9.dp)
         ) {
-            Text(text = action, color = p.accentText, style = NazlaType.subheadline)
+            Text(text = action, color = p.green, style = NazlaType.subheadline)
         }
     }
 }

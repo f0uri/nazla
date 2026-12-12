@@ -93,7 +93,6 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
     val downloads by vm.downloads.collectAsState()
     val recent = downloads.take(3)
 
-    val updateState by vm.update.collectAsState()
     // Leaving the screen stops the inline player and frees it.
     DisposableEffect(Unit) {
         onDispose { vm.stopPlayback() }
@@ -111,17 +110,6 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = navBottom + barHeight + 14.dp + 16.dp + miniHeight)
     ) {
-        if (updateState is UpdateState.Available || updateState is UpdateState.Downloading || updateState is UpdateState.Ready) {
-            item {
-                UpdateCard(state = updateState, onInstall = {
-                    when (val u = updateState) {
-                        is UpdateState.Available -> vm.downloadUpdate(u.info)
-                        is UpdateState.Ready -> vm.installUpdate(u.file)
-                        else -> Unit
-                    }
-                })
-            }
-        }
         item {
             ScreenTitle(title = s.appName, sub = s.navHomeSub)
             Spacer(Modifier.height(16.dp))
@@ -553,70 +541,3 @@ private fun RecentRow(item: DownloadItem, english: Boolean, onClick: () -> Unit,
 }
 
 /** The green update card at the top of home: what is new, and one button that installs it. */
-@Composable
-private fun UpdateCard(state: UpdateState, onInstall: () -> Unit) {
-    val x = LocalStrings.current
-    val p = LocalNazla.current
-    val shape = RoundedCornerShape(22.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
-            .shadow(10.dp, shape)
-            .clip(shape)
-            .background(p.green)
-            .padding(16.dp)
-    ) {
-        // Dark ink on the green: it stays readable where white would wash out.
-        val ink = Color.Black.copy(alpha = 0.87f)
-        Text(text = x.noticeNewUpdate, color = ink, style = NazlaType.headline)
-        val version = when (state) {
-            is UpdateState.Available -> state.info.versionName
-            is UpdateState.Ready -> state.info.versionName
-            else -> ""
-        }
-        if (version.isNotEmpty()) {
-            Text(
-                text = version,
-                color = Color.Black.copy(alpha = 0.62f),
-                style = NazlaType.rowSub,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-        if (state is UpdateState.Downloading) {
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.Black.copy(alpha = 0.12f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth((state.progress / 100f).coerceIn(0f, 1f))
-                        .height(4.dp)
-                        .background(Color.Black.copy(alpha = 0.55f))
-                )
-            }
-            Text(
-                text = state.progress.toString() + "%",
-                color = Color.Black.copy(alpha = 0.62f),
-                style = NazlaType.rowSub,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-        } else {
-            Spacer(Modifier.height(12.dp))
-            PressableBox(
-                onClick = onInstall,
-                scale = 0.95f,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.95f))
-                    .padding(horizontal = 18.dp, vertical = 9.dp)
-            ) {
-                Text(text = x.noticeInstall, color = ink, style = NazlaType.subheadline)
-            }
-        }
-    }
-}

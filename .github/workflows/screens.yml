@@ -50,7 +50,7 @@ jobs:
       - name: Render every screen
         run: |
           for attempt in 1 2 3; do
-            if gradle :app:testDebugUnitTest --tests '*ScreensShot*' --no-daemon --stacktrace -Proborazzi.test.record=true; then
+            if gradle :app:testDebugUnitTest --tests '*Shot*' --no-daemon --stacktrace -Proborazzi.test.record=true; then
               echo "rendered on attempt $attempt"
               exit 0
             fi
