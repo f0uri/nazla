@@ -1,6 +1,7 @@
 package com.youssef.nazla.data
 
 import kotlinx.coroutines.CompletableDeferred
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -67,7 +68,10 @@ class MediaResolver {
 
     private fun chain(target: Platform): List<Service> = when (target) {
         Platform.YOUTUBE -> listOf(Service.GENDOWNLOAD)
-        Platform.INSTAGRAM -> listOf(Service.SAVEANYTHING, Service.STUDIO, Service.QUICKSAVE, Service.EMBED)
+        // listnr studio and quicksave are out of the Instagram chain: one 503s in 4-5 s,
+        // the other takes 3 s against saveanything's 0.75 s. Quicksave stays for the
+        // platforms where it is the only one that works.
+        Platform.INSTAGRAM -> listOf(Service.SAVEANYTHING, Service.EMBED)
         Platform.TIKTOK -> listOf(Service.TIKWM, Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.X -> listOf(Service.FX, Service.LISTNR_BFF, Service.GENDOWNLOAD, Service.QUICKSAVE)
         Platform.FACEBOOK -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
@@ -83,6 +87,20 @@ class MediaResolver {
         val target = platform(rawLink)
         val page = canonical(rawLink) ?: throw ReelResolver.Failure.NotFound()
         val order = chain(target)
+
+        // A shortcode that resolved before is served from memory: the url, its host, its
+        // height and the poster, until the link's own expiry says otherwise.
+        ResolveCache.get(page)?.let { hit ->
+            val cached = page.trimEnd('/').substringAfterLast('/')
+            return@withContext Reel(
+                code = cached,
+                pageUrl = page,
+                title = hit.title,
+                author = hit.author,
+                thumbnail = hit.thumbnail,
+                videos = listOf(VideoVariant(type = 101, url = hit.url, height = hit.height))
+            )
+        }
 
         // The two fastest candidates run together and the first real answer wins; the
         // loser is cancelled. Nothing waits on the slowest link in the chain.
@@ -166,11 +184,12 @@ class MediaResolver {
             body,
             "application/json",
             mapOf("Origin" to "https://saveanything.app", "Referer" to "https://saveanything.app/"),
-            timeoutMs = 6000
+            timeoutMs = 2500
         ) ?: return null
         val json = JSONObject(res)
         if (json.optString("status") != "ok") return null
         val media = json.optJSONArray("media") ?: return null
+        val candidates = ArrayList<Pair<String, String>>(media.length())
         for (i in media.length() - 1 downTo 0) {
             val item = media.optJSONObject(i) ?: continue
             val raw = item.optString("cdnUrl").ifEmpty { item.optString("url") }
@@ -180,8 +199,15 @@ class MediaResolver {
             } else {
                 raw
             }
+            candidates.add(url to item.optString("thumb"))
+        }
+        // Instagram returns the same file from several CDN hosts; scontent.cdninstagram.com
+        // is the one that answers fastest, so it is tried before the rest.
+        val ordered = candidates.filter { it.first.contains("scontent.cdninstagram.com") } +
+            candidates.filter { !it.first.contains("scontent.cdninstagram.com") }
+        for ((url, thumb) in ordered) {
             if (!Http.downloads(url)) continue
-            return Found(url, thumbnail = item.optString("thumb"))
+            return Found(url, thumbnail = thumb)
         }
         return null
     }
@@ -230,7 +256,7 @@ class MediaResolver {
             body,
             "application/json",
             mapOf("Origin" to "https://quicksave.my", "Referer" to "https://quicksave.my/"),
-            timeoutMs = 12000
+            timeoutMs = 4000
         ) ?: return null
         val json = JSONObject(res)
         val formats = json.optJSONArray("formats") ?: return null
@@ -257,7 +283,7 @@ class MediaResolver {
             body,
             "application/json",
             emptyMap(),
-            timeoutMs = 20000
+            timeoutMs = 6000
         ) ?: return null
         val json = JSONObject(res)
         val formats = json.optJSONArray("formats") ?: return null
@@ -275,7 +301,7 @@ class MediaResolver {
 
     private fun tikwm(page: String): Found? {
         val url = "https://www.tikwm.com/api/?url=" + URLEncoder.encode(page, "UTF-8") + "&hd=1"
-        val body = Http.text(url, timeoutMs = 20000) ?: return null
+        val body = Http.text(url, timeoutMs = 11000) ?: return null
         val json = JSONObject(body)
         if (json.optInt("code", -1) != 0) return null
         val data = json.optJSONObject("data") ?: return null
@@ -354,27 +380,53 @@ class MediaResolver {
     }
 }
 
-/** The two calls every service needs, with the headers these services expect. */
+/**
+ * One warm OkHttp client for the whole extraction layer: a single connection pool, HTTP/2
+ * where the host offers it, and a preconnect to the fastest service at launch so the
+ * first call does not pay for a handshake.
+ */
 internal object Http {
 
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/126.0.0.0 Mobile Safari/537.36"
 
-    fun text(url: String, timeoutMs: Int, userAgent: String = UA): String? = runCatching {
-        val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "GET"
-            instanceFollowRedirects = true
-            connectTimeout = 10000
-            readTimeout = timeoutMs
-            setRequestProperty("User-Agent", userAgent)
-            setRequestProperty("Accept", "application/json,text/html")
+    val client: okhttp3.OkHttpClient by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
+    /** Opens the TLS connection to saveanything before it is needed. */
+    fun warm() {
+        runCatching {
+            val request = okhttp3.Request.Builder()
+                .url("https://saveanything.app/")
+                .head()
+                .build()
+            client.newCall(request).enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                    response.close()
+                }
+            })
         }
-        try {
-            if (connection.responseCode != 200) return null
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+    }
+
+    fun text(url: String, timeoutMs: Int, userAgent: String = UA): String? = runCatching {
+        val request = okhttp3.Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent)
+            .header("Accept", "application/json,text/html")
+            .get()
+            .build()
+        val call = client.newCall(request)
+        call.timeout().timeout(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
+        call.execute().use { response ->
+            if (!response.isSuccessful) return null
+            response.body?.string()
         }
     }.getOrNull()
 
@@ -385,60 +437,48 @@ internal object Http {
         extra: Map<String, String>,
         timeoutMs: Int
     ): String? = runCatching {
-        val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            instanceFollowRedirects = true
-            connectTimeout = 10000
-            readTimeout = timeoutMs
-            setRequestProperty("User-Agent", UA)
-            setRequestProperty("Content-Type", contentType)
-            extra.forEach { (key, value) -> setRequestProperty(key, value) }
-        }
-        try {
-            connection.outputStream.use { it.write(body.toByteArray()) }
-            if (connection.responseCode != 200) return null
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+        val builder = okhttp3.Request.Builder().url(url)
+        extra.forEach { (key, value) -> builder.header(key, value) }
+        builder.header("User-Agent", UA)
+        val request = builder
+            .post(okhttp3.RequestBody.create(contentType.toMediaTypeOrNull(), body))
+            .build()
+        val call = client.newCall(request)
+        call.timeout().timeout(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
+        call.execute().use { response ->
+            if (!response.isSuccessful) return null
+            response.body?.string()
         }
     }.getOrNull()
 
-    /** A candidate URL is only usable if it actually starts downloading. */
+    /**
+     * A candidate URL is only usable if it starts downloading and the first kilobyte is a
+     * real container, not a page that merely claims to be video.
+     */
     fun downloads(url: String): Boolean = runCatching {
-        val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "GET"
-            instanceFollowRedirects = true
-            connectTimeout = 8000
-            readTimeout = 8000
-            setRequestProperty("User-Agent", UA)
-            // The first kilobyte, so the container can be checked and not only the header.
-            setRequestProperty("Range", "bytes=0-1023")
-        }
-        try {
-            val code = connection.responseCode
-            if (code != 200 && code != 206) return false
-            val type = connection.contentType ?: ""
+        val request = okhttp3.Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .header("Range", "bytes=0-1023")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return false
+            val type = response.header("Content-Type") ?: ""
             val looksLikeMedia = type.startsWith("video/") || type.startsWith("audio/") ||
                 type.startsWith("application/octet-stream")
             if (!looksLikeMedia) return false
             val head = ByteArray(1024)
-            val read = connection.inputStream.use { it.read(head) }
+            val read = response.body?.byteStream()?.let { stream ->
+                stream.read(head).coerceAtLeast(0)
+            } ?: 0
             hasMediaHeader(head, read)
-        } finally {
-            connection.disconnect()
         }
     }.getOrDefault(false)
 
-    /**
-     * A real container, not a page that merely claims to be video: MP4 keeps "ftyp" at
-     * offset 4, WebM starts with the EBML magic, MPEG-TS starts with 0x47, and an MP3
-     * with ID3 or a frame sync. Anything else is not worth showing a card for.
-     */
     private fun hasMediaHeader(bytes: ByteArray, read: Int): Boolean {
         if (read < 12) return false
-        val ascii = String(bytes, 4, 4, Charsets.US_ASCII)
-        if (ascii == "ftyp") return true
+        if (String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp") return true
         if (bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
             bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()
         ) {
@@ -446,6 +486,6 @@ internal object Http {
         }
         if (bytes[0] == 0x47.toByte()) return true
         if (bytes[0] == 0x49.toByte() && bytes[1] == 0x44.toByte() && bytes[2] == 0x33.toByte()) return true
-        return (bytes[0] == 0xFF.toByte() && (bytes[1].toInt() and 0xE0) == 0xE0)
+        return bytes[0] == 0xFF.toByte() && (bytes[1].toInt() and 0xE0) == 0xE0
     }
 }

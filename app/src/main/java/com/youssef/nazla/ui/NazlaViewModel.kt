@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.youssef.nazla.BuildConfig
 import com.youssef.nazla.data.DownloadItem
 import com.youssef.nazla.data.HistoryStore
+import com.youssef.nazla.data.Http
 import com.youssef.nazla.data.Reel
 import com.youssef.nazla.data.ReelDownloader
 import com.youssef.nazla.data.ReelResolver
@@ -117,6 +118,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     private var lastReel: Reel? = null
 
     init {
+        Http.warm()
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
