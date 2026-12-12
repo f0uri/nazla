@@ -222,7 +222,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                 videos = listOf(com.youssef.nazla.data.VideoVariant(101, link, 1080))
             )
             _stage.value = Stage.Ready(reel, reel.videos.first())
-            preview()
+            playInline()
             return
         }
         if (resolver.extractCode(link) == null) {
