@@ -166,8 +166,25 @@ jobs:
           echo "/tmp/gradle/gradle-8.11.1/bin" >> "$GITHUB_PATH"
           gradle --version
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Render every screen
-        run: gradle :app:testDebugUnitTest --tests '*ScreensShot*' --no-daemon --stacktrace -Proborazzi.test.record=true
+        run: |
+          for attempt in 1 2 3; do
+            if gradle :app:testDebugUnitTest --tests '*ScreensShot*' --no-daemon --stacktrace -Proborazzi.test.record=true; then
+              echo "rendered on attempt $attempt"
+              exit 0
+            fi
+            echo "attempt $attempt failed, retrying in 30s"
+            sleep 30
+          done
+          echo "::error::screenshots did not render after three attempts"
+          exit 1
 
       - name: List what was rendered
         if: always()
