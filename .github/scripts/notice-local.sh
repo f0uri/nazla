@@ -32,4 +32,7 @@ sleep 3
 shot 02-notification
 adb shell uiautomator dump /sdcard/u2.xml > /dev/null 2>&1
 adb shell cat /sdcard/u2.xml > "$OUT/ui-shade.xml"
+say "--- app log ---"
+pid=$(adb shell pidof "$PKG" | tr -d '\r')
+adb logcat -d --pid="$pid" 2>/dev/null | grep -i "nazlaupdate" | tail -20 | tee -a "$OUT/log.txt"
 say "== done"

@@ -30,10 +30,6 @@ import java.io.File
 
 class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
-    init {
-        checkQuietly()
-    }
-
     val settings = Settings(application)
     private val history = HistoryStore(application)
     private val resolver = ReelResolver()
@@ -607,4 +603,14 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         player.release()
         super.onCleared()
     }
+
+    /**
+     * Runs last, after every field exists: viewModelScope dispatches immediately on the
+     * main thread, so an earlier call read the update checker before it was built and
+     * the check died silently inside runCatching.
+     */
+    init {
+        checkQuietly()
+    }
+
 }
