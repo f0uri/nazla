@@ -1,5 +1,7 @@
 package com.youssef.nazla.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Icon
@@ -24,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,56 +42,43 @@ import com.youssef.nazla.ui.components.IosRow
 import com.youssef.nazla.ui.components.IosSwitch
 import com.youssef.nazla.ui.components.ScreenTitle
 import com.youssef.nazla.ui.components.SectionHeader
-import com.youssef.nazla.ui.formatDate
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
 import com.youssef.nazla.update.UpdateState
 
 @Composable
-fun SettingsScreen(
-    vm: NazlaViewModel,
-    dark: Boolean,
-    onRecreate: () -> Unit,
-    onOpenLimits: () -> Unit
-) {
+fun SettingsScreen(vm: NazlaViewModel, dark: Boolean, onRecreate: () -> Unit) {
     val palette = LocalNazla.current
     val s = LocalStrings.current
-    val theme by vm.settings.theme.collectAsState()
-    val hideSystem by vm.settings.hideSystem.collectAsState()
-    val autoScan by vm.settings.autoScan.collectAsState()
+    val context = LocalContext.current
+    val hideSystemIgnored = Unit
     val feedbackOn by vm.settings.feedback.collectAsState()
-    val lastScan by vm.lastScan.collectAsState()
     val update by vm.update.collectAsState()
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 110.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 120.dp)
     ) {
-        item { ScreenTitle(text = s.tabSettings) }
+        item { ScreenTitle(text = s.settings) }
 
         when (val state = update) {
             is UpdateState.Available -> item {
                 UpdateBanner(
-                    title = "${s.updateFound} ${state.info.versionName}",
-                    sub = s.downloadUpdate,
-                    action = s.downloadUpdate,
+                    title = s.updateFound,
+                    sub = state.info.versionName,
+                    action = s.download,
                     onAction = { vm.downloadUpdate(state.info) }
                 )
             }
             is UpdateState.Downloading -> item {
-                UpdateBanner(
-                    title = "${s.downloadingUpdate} ${state.progress}%",
-                    sub = "",
-                    action = null,
-                    onAction = {}
-                )
+                UpdateBanner(title = "${s.updateDownloading} ${state.progress}%", sub = "", action = null, onAction = {})
             }
             is UpdateState.Ready -> item {
                 UpdateBanner(
                     title = s.updateReady,
-                    sub = "${state.info.versionName}",
-                    action = s.installNow,
+                    sub = state.info.versionName,
+                    action = s.install,
                     onAction = {
                         if (vm.canInstall()) vm.installUpdate(state.file) else vm.openInstallPermission()
                     }
@@ -95,7 +86,7 @@ fun SettingsScreen(
             }
             is UpdateState.Failed -> item {
                 Text(
-                    text = "${s.checkFailed}: ${state.reason}",
+                    text = s.updateFailed,
                     fontSize = 13.sp,
                     color = palette.mute,
                     fontFamily = NazlaFonts,
@@ -112,15 +103,13 @@ fun SettingsScreen(
                     label = s.darkMode,
                     trailing = {
                         IosSwitch(checked = dark) { checked ->
-                            vm.settings.setTheme(
-                                if (checked) Settings.THEME_DARK else Settings.THEME_LIGHT
-                            )
+                            vm.settings.setTheme(if (checked) Settings.THEME_DARK else Settings.THEME_LIGHT)
                         }
                     }
                 )
                 IosRow(
-                    label = s.soundFeedback,
-                    sublabel = s.soundFeedbackSub,
+                    label = s.feedback,
+                    sublabel = s.feedbackSub,
                     showDivider = true,
                     trailing = {
                         IosSwitch(checked = feedbackOn) { vm.settings.setFeedback(it) }
@@ -138,36 +127,15 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionHeader(s.scanGroup) }
+        item { SectionHeader(s.saveLocation) }
         item {
             GroupCard {
-                IosRow(
-                    label = s.autoScan,
-                    sublabel = s.autoScanSub,
-                    trailing = {
-                        IosSwitch(checked = autoScan) { vm.settings.setAutoScan(it) }
-                    }
-                )
-                IosRow(
-                    label = s.hideSystem,
-                    sublabel = s.hideSystemSub,
-                    showDivider = true,
-                    trailing = {
-                        IosSwitch(checked = hideSystem) {
-                            vm.settings.setHideSystem(it)
-                            vm.scan()
-                        }
-                    }
-                )
-                IosRow(
-                    label = s.lastScanRow,
-                    value = if (lastScan == 0L) s.neverChecked else formatDate(lastScan, s.english),
-                    showDivider = true
-                )
+                IosRow(label = "Movies/Nazla", value = "MP4")
+                IosRow(label = s.storageNote, showDivider = true)
             }
         }
 
-        item { SectionHeader(s.updatesGroup) }
+        item { SectionHeader(s.updates) }
         item {
             GroupCard {
                 IosRow(
@@ -181,32 +149,30 @@ fun SettingsScreen(
                     onClick = { vm.checkUpdate() }
                 )
                 IosRow(
-                    label = s.versionRow,
+                    label = s.version,
                     value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     showDivider = true
                 )
             }
         }
 
-        item { SectionHeader(s.aboutGroup) }
+        item { SectionHeader(s.about) }
         item {
             GroupCard {
-                IosRow(label = s.cantSeeTitle, showDivider = false, onClick = onOpenLimits)
                 IosRow(
-                    label = s.privacyNote,
-                    sublabel = null,
-                    showDivider = true
+                    label = s.source,
+                    value = "GitHub",
+                    showDivider = false,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/f0uri/nazla"))
+                            )
+                        }
+                    }
                 )
+                IosRow(label = s.resolverNote, showDivider = true)
             }
-        }
-        item {
-            Text(
-                text = "github.com/f0uri/nazla",
-                fontSize = 13.sp,
-                color = palette.mute,
-                fontFamily = NazlaFonts,
-                modifier = Modifier.padding(top = 12.dp, start = 4.dp)
-            )
         }
     }
 }
@@ -218,7 +184,7 @@ private fun UpdateBanner(title: String, sub: String, action: String?, onAction: 
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 12.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(NazlaColors.Banner)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically

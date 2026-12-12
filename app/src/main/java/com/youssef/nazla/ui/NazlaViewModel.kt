@@ -3,80 +3,188 @@ package com.youssef.nazla.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.youssef.nazla.data.AppFacts
-import com.youssef.nazla.data.PackageRepository
-import com.youssef.nazla.data.RiskLevel
-import com.youssef.nazla.data.RiskRead
+import com.youssef.nazla.data.DownloadItem
+import com.youssef.nazla.data.HistoryStore
+import com.youssef.nazla.data.Reel
+import com.youssef.nazla.data.ReelDownloader
+import com.youssef.nazla.data.ReelResolver
 import com.youssef.nazla.data.Settings
-import com.youssef.nazla.risk.RiskEngine
+import com.youssef.nazla.data.VideoVariant
 import com.youssef.nazla.update.UpdateChecker
 import com.youssef.nazla.update.UpdateInfo
 import com.youssef.nazla.update.UpdateState
-import kotlinx.coroutines.Dispatchers
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
-    val repo = PackageRepository(application)
     val settings = Settings(application)
+    private val history = HistoryStore(application)
+    private val resolver = ReelResolver()
+    private val downloader = ReelDownloader(application)
     private val updateChecker = UpdateChecker(application)
 
-    private val _apps = MutableStateFlow<List<AppFacts>>(emptyList())
-    val apps: StateFlow<List<AppFacts>> = _apps
+    val downloads: StateFlow<List<DownloadItem>> = history.items
 
-    private val _risk = MutableStateFlow<Map<String, RiskRead>>(emptyMap())
-    val risk: StateFlow<Map<String, RiskRead>> = _risk
+    sealed class UiState {
+        data object Idle : UiState()
+        data object Analyzing : UiState()
+        data class Ready(val reel: Reel, val selected: VideoVariant) : UiState()
+        data class Downloading(val progress: Int) : UiState()
+        data class Done(val item: DownloadItem) : UiState()
+        data class Error(val key: String) : UiState()
+    }
 
-    private val _scanning = MutableStateFlow(true)
-    val scanning: StateFlow<Boolean> = _scanning
+    private val _link = MutableStateFlow("")
+    val link: StateFlow<String> = _link
 
-    private val _lastScan = MutableStateFlow(0L)
-    val lastScan: StateFlow<Long> = _lastScan
+    private val _state = MutableStateFlow<UiState>(UiState.Idle)
+    val state: StateFlow<UiState> = _state
 
     private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val update: StateFlow<UpdateState> = _update
 
-    init {
-        if (settings.autoScan.value) scan()
+    private var job: Job? = null
+    private var pendingLink: String? = null
+
+    /** One player instance for the whole app, so the mini player resumes without reloading. */
+    val player: ExoPlayer = ExoPlayer.Builder(application).build()
+
+    private val _playing = MutableStateFlow<DownloadItem?>(null)
+    val playing: StateFlow<DownloadItem?> = _playing
+
+    private val _playerOpen = MutableStateFlow(false)
+    val playerOpen: StateFlow<Boolean> = _playerOpen
+
+    fun play(item: DownloadItem) {
+        if (_playing.value?.uri != item.uri) {
+            player.setMediaItem(MediaItem.fromUri(item.uri))
+            player.prepare()
+        }
+        player.playWhenReady = true
+        _playing.value = item
+        _playerOpen.value = true
     }
 
-    fun scan() {
-        viewModelScope.launch {
-            _scanning.value = true
-            val includeSystem = !settings.hideSystem.value
-            val list = repo.scan(includeSystem)
-            val reads = withContext(Dispatchers.Default) {
-                list.associate { it.packageName to RiskEngine.evaluate(it) }
+    fun openPlayer() {
+        _playerOpen.value = true
+    }
+
+    fun closePlayer() {
+        _playerOpen.value = false
+    }
+
+    fun stopPlayback() {
+        player.pause()
+        player.clearMediaItems()
+        _playing.value = null
+        _playerOpen.value = false
+    }
+
+    fun togglePlayPause() {
+        if (player.isPlaying) player.pause() else player.play()
+    }
+
+    override fun onCleared() {
+        player.release()
+        super.onCleared()
+    }
+
+    fun setLink(value: String) {
+        _link.value = value
+        if (_state.value is UiState.Error || _state.value is UiState.Done) _state.value = UiState.Idle
+    }
+
+    fun analyze() {
+        val link = _link.value.trim()
+        if (_state.value is UiState.Downloading) {
+            pendingLink = link
+            return
+        }
+        if (resolver.extractCode(link) == null) {
+            _state.value = UiState.Error("INVALID")
+            return
+        }
+        job?.cancel()
+        job = viewModelScope.launch {
+            _state.value = UiState.Analyzing
+            try {
+                val reel = resolver.resolve(link)
+                val variant = reel.best ?: reel.videos.first()
+                _state.value = UiState.Ready(reel, variant)
+            } catch (e: ReelResolver.Failure) {
+                _state.value = UiState.Error(e.code)
+            } catch (e: Exception) {
+                _state.value = UiState.Error("NETWORK")
             }
-            _apps.value = list
-            _risk.value = reads
-            _lastScan.value = System.currentTimeMillis()
-            _scanning.value = false
         }
     }
 
-    fun riskOf(app: AppFacts): RiskRead =
-        _risk.value[app.packageName] ?: RiskRead(RiskLevel.FINE, emptyList())
+    fun selectVariant(variant: VideoVariant) {
+        val current = _state.value
+        if (current is UiState.Ready) _state.value = current.copy(selected = variant)
+    }
 
-    fun levelOf(app: AppFacts): RiskLevel = riskOf(app).level
+    /** Streams the resolved CDN url. Signed links expire, so a download re-resolves first. */
+    fun preview() {
+        val current = _state.value
+        if (current !is UiState.Ready) return
+        player.setMediaItem(MediaItem.fromUri(current.selected.url))
+        player.prepare()
+        player.playWhenReady = true
+        _playing.value = DownloadItem(
+            code = current.reel.code,
+            title = current.reel.title,
+            author = current.reel.author,
+            path = "",
+            uri = current.selected.url,
+            sizeBytes = 0L,
+            savedAt = System.currentTimeMillis()
+        )
+        _playerOpen.value = true
+    }
 
-    fun countByLevel(): Triple<Int, Int, Int> {
-        var fine = 0
-        var watch = 0
-        var high = 0
-        _apps.value.forEach {
-            when (levelOf(it)) {
-                RiskLevel.FINE -> fine++
-                RiskLevel.WATCH -> watch++
-                RiskLevel.HIGH -> high++
+    fun download() {
+        val current = _state.value
+        if (current !is UiState.Ready) return
+        val wantedType = current.selected.type
+        job?.cancel()
+        job = viewModelScope.launch {
+            _state.value = UiState.Downloading(0)
+            try {
+                val fresh = resolver.resolve(current.reel.pageUrl)
+                val variant = fresh.videos.firstOrNull { it.type == wantedType }
+                    ?: fresh.best
+                    ?: fresh.videos.first()
+                val item = downloader.download(fresh, variant) { progress ->
+                    _state.value = UiState.Downloading(progress)
+                }
+                history.add(item)
+                _state.value = UiState.Done(item)
+                pendingLink?.let { next ->
+                    pendingLink = null
+                    setLink(next)
+                    analyze()
+                }
+            } catch (e: Exception) {
+                _state.value = UiState.Error("DOWNLOAD")
             }
         }
-        return Triple(fine, watch, high)
     }
+
+    fun cancel() {
+        job?.cancel()
+        _state.value = UiState.Idle
+    }
+
+    fun deleteItem(uri: String) = history.remove(uri)
+
+    fun clearAll() = history.clear()
 
     fun checkUpdate() {
         viewModelScope.launch {
@@ -111,14 +219,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun installUpdate(file: File) {
-        if (updateChecker.canInstall()) {
-            updateChecker.install(file)
-        } else {
-            updateChecker.openInstallPermission()
-        }
+        if (updateChecker.canInstall()) updateChecker.install(file) else updateChecker.openInstallPermission()
     }
 
-    fun openInstallPermission() = updateChecker.openInstallPermission()
-
     fun canInstall(): Boolean = updateChecker.canInstall()
+    fun openInstallPermission() = updateChecker.openInstallPermission()
 }

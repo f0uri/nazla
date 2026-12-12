@@ -1,92 +1,73 @@
 package com.youssef.nazla.ui.screens
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.youssef.nazla.data.AppFacts
-import com.youssef.nazla.data.RiskLevel
-import com.youssef.nazla.risk.PermissionCopy
-import com.youssef.nazla.ui.components.IconCircle
-import com.youssef.nazla.ui.components.LevelPill
+import coil3.compose.AsyncImage
+import com.youssef.nazla.data.VideoVariant
 import com.youssef.nazla.ui.LocalStrings
 import com.youssef.nazla.ui.NazlaViewModel
-import com.youssef.nazla.ui.components.SectionHeader
-import com.youssef.nazla.ui.components.ScreenTitle
-import com.youssef.nazla.ui.components.AppIcon
+import com.youssef.nazla.ui.components.CtaButton
 import com.youssef.nazla.ui.components.GroupCard
-import com.youssef.nazla.ui.components.IosRow
-import com.youssef.nazla.ui.components.RowDivider
+import com.youssef.nazla.ui.components.IconCircle
+import com.youssef.nazla.ui.components.IosChip
+import com.youssef.nazla.ui.components.ScreenTitle
+import com.youssef.nazla.ui.formatSize
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
 
 @Composable
-fun HomeScreen(
-    vm: NazlaViewModel,
-    dark: Boolean,
-    onToggleTheme: () -> Unit,
-    onOpenApp: (AppFacts) -> Unit,
-    onOpenLimits: () -> Unit
-) {
+fun HomeScreen(vm: NazlaViewModel, dark: Boolean, onToggleTheme: () -> Unit, onOpenLibrary: () -> Unit) {
     val palette = LocalNazla.current
     val s = LocalStrings.current
-    val apps by vm.apps.collectAsState()
-    val scanning by vm.scanning.collectAsState()
-
-    val counts = vm.countByLevel()
-    val fine = counts.first
-    val watch = counts.second
-    val high = counts.third
-    val total = apps.size
-
-    val groupCounts = remember(apps) {
-        apps.flatMap { PermissionCopy.groupsOf(it.permissions) }
-            .groupingBy { it }
-            .eachCount()
-            .entries
-            .sortedByDescending { it.value }
-            .take(3)
-    }
-
-    val worthLook = remember(apps) {
-        apps.filter { vm.levelOf(it) != RiskLevel.FINE }
-            .sortedByDescending { vm.levelOf(it).ordinal }
-            .take(3)
-    }
+    val context = LocalContext.current
+    val link by vm.link.collectAsState()
+    val state by vm.state.collectAsState()
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 110.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 120.dp)
     ) {
         item {
             ScreenTitle(text = s.appName) {
@@ -95,163 +76,277 @@ fun HomeScreen(
                     onClick = onToggleTheme
                 )
             }
+        }
+        item {
             Text(
-                text = s.tagline,
+                text = s.linkLabel,
                 fontSize = 13.sp,
                 color = palette.mute,
                 fontFamily = NazlaFonts,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp, start = 4.dp)
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(CircleShape)
+                    .background(palette.fill)
+                    .padding(start = 18.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (link.isEmpty()) {
+                        Text(
+                            text = s.linkHint,
+                            fontSize = 15.sp,
+                            color = palette.mute,
+                            fontFamily = NazlaFonts,
+                            maxLines = 1
+                        )
+                    }
+                    BasicTextField(
+                        value = link,
+                        onValueChange = vm::setLink,
+                        singleLine = true,
+                        textStyle = TextStyle(color = palette.ink, fontSize = 15.sp, fontFamily = NazlaFonts),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Go
+                        ),
+                        cursorBrush = SolidColor(NazlaColors.Accent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val text = clip.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                            if (!text.isNullOrBlank()) vm.setLink(text)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentPaste,
+                        contentDescription = s.paste,
+                        tint = palette.mute,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
 
         item {
-            GroupCard(modifier = Modifier.padding(top = 16.dp)) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = if (scanning) "—" else total.toString(),
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.ink,
-                            fontFamily = NazlaFonts
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = s.installedApps,
-                            fontSize = 14.sp,
-                            color = palette.mute,
-                            fontFamily = NazlaFonts,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    ) {
-                        if (total > 0) {
-                            if (fine > 0) Box(
-                                Modifier
-                                    .weight(fine.toFloat())
+            Box(modifier = Modifier.padding(top = 12.dp)) {
+                val enabled = link.isNotBlank() && state !is NazlaViewModel.UiState.Analyzing &&
+                    state !is NazlaViewModel.UiState.Downloading
+                CtaButton(text = if (state is NazlaViewModel.UiState.Analyzing) s.analyzing else s.analyze, enabled = enabled) {
+                    vm.analyze()
+                }
+            }
+        }
+
+        when (val current = state) {
+            is NazlaViewModel.UiState.Ready -> {
+                item {
+                    GroupCard(modifier = Modifier.padding(top = 16.dp)) {
+                        if (current.reel.thumbnail.isNotEmpty()) {
+                            AsyncImage(
+                                model = current.reel.thumbnail,
+                                contentDescription = null,
+                                modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(NazlaColors.Green)
+                                    .aspectRatio(1.4f)
                             )
-                            if (watch > 0) Box(
-                                Modifier
-                                    .weight(watch.toFloat())
-                                    .fillMaxWidth()
-                                    .background(NazlaColors.Amber)
-                            )
-                            if (high > 0) Box(
-                                Modifier
-                                    .weight(high.toFloat())
-                                    .fillMaxWidth()
-                                    .background(NazlaColors.Red)
-                            )
-                        } else {
-                            Box(Modifier.weight(1f).fillMaxWidth().background(palette.fill))
                         }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        LegendDot(NazlaColors.Green, "$fine ${s.levelFine}")
-                        LegendDot(NazlaColors.Amber, "$watch ${s.levelWatch}")
-                        LegendDot(NazlaColors.Red, "$high ${s.levelHigh}")
-                    }
-                }
-            }
-        }
-
-        if (groupCounts.isNotEmpty()) {
-            item { SectionHeader(s.mostPerms) }
-            item {
-                GroupCard {
-                    groupCounts.forEachIndexed { index, entry ->
-                        IosRow(
-                            label = PermissionCopy.title(entry.key).get(s.english),
-                            value = "${entry.value} ${s.appUnit}",
-                            showDivider = index > 0,
-                            onClick = null
-                        )
-                    }
-                }
-            }
-        }
-
-        if (worthLook.isNotEmpty()) {
-            item { SectionHeader(s.worthLook) }
-            item {
-                GroupCard {
-                    worthLook.forEachIndexed { index, app ->
-                        if (index > 0) RowDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIcon(vm.repo, app.packageName, 36.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = current.reel.title,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.ink,
+                                fontFamily = NazlaFonts,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (current.reel.author.isNotEmpty()) {
                                 Text(
-                                    text = app.label,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = palette.ink,
-                                    fontFamily = NazlaFonts,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = PermissionCopy.groupsOf(app.permissions)
-                                        .take(3)
-                                        .joinToString(" · ") { PermissionCopy.title(it).get(s.english) },
+                                    text = "${s.author}: ${current.reel.author}",
                                     fontSize = 13.sp,
                                     color = palette.mute,
                                     fontFamily = NazlaFonts,
-                                    maxLines = 1
+                                    modifier = Modifier.padding(top = 4.dp)
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
-                            LevelPill(vm.levelOf(app))
+                            Text(
+                                text = s.quality,
+                                fontSize = 13.sp,
+                                color = palette.mute,
+                                fontFamily = NazlaFonts,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                current.reel.videos.sortedBy { it.type }.forEach { variant: VideoVariant ->
+                                    IosChip(
+                                        text = variant.qualityLabel,
+                                        selected = variant == current.selected,
+                                        onClick = { vm.selectVariant(variant) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(58.dp)
+                                .clip(CircleShape)
+                                .background(palette.fill)
+                                .clickable { vm.preview() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = s.previewAction,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.ink,
+                                fontFamily = NazlaFonts
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1.6f)) {
+                            CtaButton(text = s.download) { vm.download() }
                         }
                     }
                 }
             }
+
+            is NazlaViewModel.UiState.Downloading -> {
+                item {
+                    GroupCard(modifier = Modifier.padding(top = 16.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "${s.downloading} ${current.progress}%",
+                                fontSize = 15.sp,
+                                color = palette.ink,
+                                fontFamily = NazlaFonts
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            LinearProgressIndicator(
+                                progress = { current.progress / 100f },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = NazlaColors.Accent,
+                                trackColor = palette.fill
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = s.cancel,
+                                fontSize = 15.sp,
+                                color = NazlaColors.Accent,
+                                fontFamily = NazlaFonts,
+                                modifier = Modifier.clickable { vm.cancel() }
+                            )
+                        }
+                    }
+                }
+            }
+
+            is NazlaViewModel.UiState.Done -> {
+                item {
+                    GroupCard(modifier = Modifier.padding(top = 16.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = s.downloaded,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.safeFg,
+                                fontFamily = NazlaFonts
+                            )
+                            Text(
+                                text = "${s.savedTo}: ${current.item.path}",
+                                fontSize = 13.sp,
+                                color = palette.mute,
+                                fontFamily = NazlaFonts,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Text(
+                                text = formatSize(current.item.sizeBytes),
+                                fontSize = 13.sp,
+                                color = palette.mute,
+                                fontFamily = NazlaFonts,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            Text(
+                                text = s.library,
+                                fontSize = 15.sp,
+                                color = NazlaColors.Accent,
+                                fontFamily = NazlaFonts,
+                                modifier = Modifier
+                                    .padding(top = 12.dp)
+                                    .clickable { onOpenLibrary() }
+                            )
+                        }
+                    }
+                }
+            }
+
+            is NazlaViewModel.UiState.Error -> {
+                item {
+                    GroupCard(modifier = Modifier.padding(top = 16.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = errorText(current.key, s),
+                                fontSize = 15.sp,
+                                color = palette.highFg,
+                                fontFamily = NazlaFonts
+                            )
+                            Text(
+                                text = s.retry,
+                                fontSize = 15.sp,
+                                color = NazlaColors.Accent,
+                                fontFamily = NazlaFonts,
+                                modifier = Modifier
+                                    .padding(top = 10.dp)
+                                    .clickable { vm.analyze() }
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> Unit
         }
 
         item {
-            GroupCard(modifier = Modifier.padding(top = 12.dp)) {
-                IosRow(
-                    label = s.cantSeeTitle,
-                    sublabel = s.cantSeeSub,
-                    onClick = onOpenLimits,
-                    trailing = {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = palette.infoFg,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                )
-            }
+            Text(
+                text = s.resolverNote,
+                fontSize = 12.sp,
+                color = palette.mute,
+                fontFamily = NazlaFonts,
+                modifier = Modifier.padding(top = 18.dp, start = 4.dp)
+            )
         }
     }
 }
 
-@Composable
-private fun LegendDot(color: androidx.compose.ui.graphics.Color, text: String) {
-    val palette = LocalNazla.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(text = text, fontSize = 13.sp, color = palette.mute, fontFamily = NazlaFonts)
-    }
+fun errorText(key: String, s: com.youssef.nazla.ui.Strings): String = when (key) {
+    "INVALID" -> s.errInvalidLink
+    "LOGIN_REQUIRED" -> s.errLoginRequired
+    "NOT_FOUND" -> s.errNotFound
+    "RATE_LIMITED" -> s.errRateLimited
+    "NETWORK" -> s.errNetwork
+    "DOWNLOAD" -> s.errDownload
+    else -> s.errParse
 }

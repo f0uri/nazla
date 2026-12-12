@@ -30,13 +30,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,12 +47,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.Image
-import com.youssef.nazla.data.PackageRepository
-import com.youssef.nazla.data.RiskLevel
 import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.LocalStrings
-import com.youssef.nazla.ui.levelName
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
@@ -244,37 +238,6 @@ fun IosRow(
     }
 }
 
-@Composable
-fun LevelPill(level: RiskLevel) {
-    val palette = LocalNazla.current
-    val s = LocalStrings.current
-    val bg = when (level) {
-        RiskLevel.FINE -> palette.safeBg
-        RiskLevel.WATCH -> palette.watchBg
-        RiskLevel.HIGH -> palette.highBg
-    }
-    val fg = when (level) {
-        RiskLevel.FINE -> palette.safeFg
-        RiskLevel.WATCH -> palette.watchFg
-        RiskLevel.HIGH -> palette.highFg
-    }
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(bg)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = levelName(level, s),
-            color = fg,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            fontFamily = NazlaFonts,
-            maxLines = 1
-        )
-    }
-}
 
 @Composable
 fun CtaButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
@@ -328,32 +291,8 @@ fun IconCircle(icon: ImageVector, onClick: (() -> Unit)? = null) {
     }
 }
 
-@Composable
-fun AppIcon(repo: PackageRepository, packageName: String, size: Dp, corner: Dp = 11.dp) {
-    val palette = LocalNazla.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, packageName) {
-        value = repo.icon(packageName)
-    }
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(corner))
-            .background(palette.fill),
-        contentAlignment = Alignment.Center
-    ) {
-        bitmap?.let {
-            Image(
-                bitmap = it,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(size)
-                    .clip(RoundedCornerShape(corner))
-            )
-        }
-    }
-}
 
-enum class NazlaTab { HOME, APPS, SETTINGS }
+enum class NazlaTab { HOME, LIBRARY, SETTINGS }
 
 /** Floating glass pill tab bar, same shape as Naghma's. */
 @Composable
@@ -370,7 +309,7 @@ fun BottomTabBar(
     val s = LocalStrings.current
     val tabs = listOf(
         Triple(NazlaTab.HOME, homeIcon, s.tabHome),
-        Triple(NazlaTab.APPS, appsIcon, s.tabApps),
+        Triple(NazlaTab.LIBRARY, appsIcon, s.tabLibrary),
         Triple(NazlaTab.SETTINGS, settingsIcon, s.tabSettings)
     )
     val index = tabs.indexOfFirst { it.first == current }.coerceAtLeast(0)
