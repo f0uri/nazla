@@ -7,6 +7,11 @@ mkdir -p "$OUT"
 : > "$OUT/log.txt"
 say() { echo "$@" | tee -a "$OUT/log.txt"; }
 
+say "--- emulator network ---"
+adb shell ping -c 2 api.github.com 2>&1 | tail -3 | tee -a "$OUT/log.txt"
+adb shell 'toybox wget -q -O - https://api.github.com/repos/f0uri/nazla/releases/latest 2>&1 | head -c 400' 2>&1 | tee -a "$OUT/log.txt"
+say ""
+
 adb uninstall "$PKG" > /dev/null 2>&1
 adb install -r "$APK" 2>&1 | tee -a "$OUT/log.txt"
 say "installed: $(adb shell dumpsys package "$PKG" | grep -m1 versionName | tr -d '\r')"
@@ -23,7 +28,10 @@ for i in $(seq 1 12); do
   fi
 done
 say "--- app log ---"
-adb logcat -d | grep -iE "nazla|update|github" | tail -30 | tee -a "$OUT/log.txt"
+pid=$(adb shell pidof "$PKG" | tr -d '\r')
+say "pid=$pid"
+adb logcat -d --pid="$pid" 2>/dev/null | tail -60 | tee -a "$OUT/log.txt"
+adb logcat -d | grep -iE "okhttp|github|SSL|UnknownHost|timeout" | tail -20 | tee -a "$OUT/log.txt"
 adb exec-out screencap -p > "$OUT/01-green-card.png"
 adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1
 adb shell cat /sdcard/u.xml > "$OUT/ui-home.xml"
