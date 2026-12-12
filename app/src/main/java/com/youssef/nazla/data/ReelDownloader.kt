@@ -70,7 +70,8 @@ class ReelDownloader(private val context: Context) {
                     sizeBytes = written,
                     savedAt = System.currentTimeMillis(),
                     thumbnail = reel.thumbnail,
-                    quality = variant.qualityLabel
+                    quality = variant.qualityLabel,
+                    sourceUrl = reel.pageUrl
                 )
             } else {
                 @Suppress("DEPRECATION")
@@ -101,7 +102,8 @@ class ReelDownloader(private val context: Context) {
                     sizeBytes = written,
                     savedAt = System.currentTimeMillis(),
                     thumbnail = reel.thumbnail,
-                    quality = variant.qualityLabel
+                    quality = variant.qualityLabel,
+                    sourceUrl = reel.pageUrl
                 )
             }
         } finally {

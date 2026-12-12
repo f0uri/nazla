@@ -61,6 +61,7 @@ class ReelResolver {
         // do see them; both are tried in order, and neither name ever reaches the screen.
         runCatching { fromSaveAnything(code, page) }.getOrNull()?.let { return@withContext it }
         runCatching { fromDownloadgram(code, page) }.getOrNull()?.let { return@withContext it }
+        runCatching { fromQuicksave(code, page) }.getOrNull()?.let { return@withContext it }
 
         // Fallback for a page the embed does not carry: the reader proxy returns the
         // page as Instagram served it, with the older video_versions list.
@@ -151,7 +152,38 @@ class ReelResolver {
         )
     }
 
-    /** Third path: the last resort. Its links carry the CDN url inside a signed token. */
+    /**
+     * Last resort. The link it returns is its own tunnel, which answers with a redirect
+     * to the CDN file; the redirect is followed and the bytes come from fbcdn.
+     */
+    private fun fromQuicksave(code: String, page: String): Reel? {
+        val body = "{\"url\":\"" + page + "\"}"
+        val res = post(
+            "https://quicksave.my/api/info",
+            body,
+            "application/json",
+            mapOf("Origin" to "https://quicksave.my", "Referer" to "https://quicksave.my/"),
+            readTimeoutMs = 5000
+        ) ?: return null
+        val formats = org.json.JSONObject(res).optJSONArray("formats") ?: return null
+        for (i in 0 until formats.length()) {
+            val item = formats.optJSONObject(i) ?: continue
+            if (!item.optString("type").equals("video", ignoreCase = true)) continue
+            val url = item.optString("url")
+            if (url.isEmpty() || !Http.downloads(url)) continue
+            return Reel(
+                code = code,
+                pageUrl = page,
+                title = code,
+                author = "",
+                thumbnail = "",
+                videos = listOf(VideoVariant(type = 101, url = url, height = 0))
+            )
+        }
+        return null
+    }
+
+    /** Third path: the last resort before quicksave. Its links carry the CDN url in a token. */
     private fun fromDownloadgram(code: String, page: String): Reel? {
         val form = "url=" + URLEncoder.encode(page, "UTF-8")
         val res = post(

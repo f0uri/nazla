@@ -269,7 +269,8 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             uri = current.variant.url,
             sizeBytes = 0L,
             savedAt = System.currentTimeMillis(),
-            thumbnail = current.reel.thumbnail
+            thumbnail = current.reel.thumbnail,
+            sourceUrl = current.reel.pageUrl
         )
         player.setMediaItem(MediaItem.fromUri(item.uri))
         player.prepare()
@@ -292,7 +293,8 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             uri = current.variant.url,
             sizeBytes = 0L,
             savedAt = System.currentTimeMillis(),
-            thumbnail = current.reel.thumbnail
+            thumbnail = current.reel.thumbnail,
+            sourceUrl = current.reel.pageUrl
         )
         player.setMediaItem(MediaItem.fromUri(item.uri))
         player.prepare()
