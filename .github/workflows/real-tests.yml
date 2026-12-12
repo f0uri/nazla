@@ -1,0 +1,62 @@
+name: Real tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Update notice, autoplay, delete
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GRADLE_OPTS: "-Xmx4096m"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Set up Gradle
+        run: |
+          curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          unzip -q /tmp/gradle.zip -d /tmp/gradle
+          echo "/tmp/gradle/gradle-8.11.1/bin" >> "$GITHUB_PATH"
+      - name: Build the debug APK
+        run: gradle :app:assembleDebug --no-daemon -q
+      - name: Older release for the update notice
+        run: gh release download apk-v9 --repo "$GITHUB_REPOSITORY" -p '*.apk' -D old
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Make a test clip
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ffmpeg -f lavfi -i testsrc=size=720x1280:rate=30:duration=20 -f lavfi -i sine=frequency=440:duration=20 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest /tmp/test.mp4 -y -loglevel error
+          ls -l /tmp/test.mp4
+      - name: Run the tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash .github/scripts/real.sh old/app-release.apk app/build/outputs/apk/debug/app-debug.apk /tmp/test.mp4
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real
+          path: real-out
+          if-no-files-found: warn

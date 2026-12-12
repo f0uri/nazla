@@ -192,7 +192,7 @@ private fun LibraryRow(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Rounded.Close,
-                        contentDescription = null,
+                        contentDescription = s.remove,
                         tint = p.label,
                         modifier = Modifier.size(24.dp)
                     )

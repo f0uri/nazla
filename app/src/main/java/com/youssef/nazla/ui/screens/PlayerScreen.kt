@@ -140,8 +140,9 @@ fun PlayerScreen(vm: NazlaViewModel) {
                 Spacer(Modifier.width(10.dp))
                 val item = playback?.item
                 PlayerCaption(
-                    handle = item?.author?.takeIf { it.isNotEmpty() }?.let { "@" + it }
-                        ?: item?.code ?: "",
+                    handle = item?.author?.takeIf { it.isNotEmpty() }?.let {
+                        if (it.startsWith("@")) it else "@" + it
+                    } ?: item?.code ?: "",
                     meta = listOfNotNull(
                         item?.quality?.takeIf { it.isNotEmpty() }?.let { ltr(it) },
                         item?.sizeBytes?.takeIf { it > 0 }?.let { ltr(formatBytes(it)) }
