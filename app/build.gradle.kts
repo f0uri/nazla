@@ -90,6 +90,8 @@ kotlin {
 tasks.withType<Test>().configureEach {
     if (name.contains("Release")) {
         exclude("**/shots/**")
+    } else {
+        systemProperty("roborazzi.test.record", "true")
     }
 }
 
