@@ -101,9 +101,13 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
     // 16 dp safety margin on top of the system navigation inset.
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barHeight = 56.dp * TypeSteps.ratio(LocalTextStep.current).coerceIn(1f, 1.7f)
+    // The mini player floats over the list as well, so it counts in the clearance.
+    val cardPlaying by vm.playback.collectAsState()
+    val playerOpen by vm.playerOpen.collectAsState()
+    val miniHeight = if (cardPlaying != null && !playerOpen) 84.dp else 0.dp
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = navBottom + barHeight + 14.dp + 16.dp)
+        contentPadding = PaddingValues(bottom = navBottom + barHeight + 14.dp + 16.dp + miniHeight)
     ) {
         if (updateState is UpdateState.Available || updateState is UpdateState.Downloading || updateState is UpdateState.Ready) {
             item {

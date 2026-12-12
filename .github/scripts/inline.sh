@@ -43,6 +43,11 @@ fetch() { # file label
   sleep 9
   hide_ime
   sleep 1
+  # Bring the card's last row above the floating bar before the capture.
+  adb shell input swipe 540 1500 540 500 220
+  sleep 1
+  adb shell input swipe 540 1500 540 700 220
+  sleep 2
 }
 
 say "== vertical 9:16"
