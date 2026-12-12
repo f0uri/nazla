@@ -115,13 +115,19 @@ class ReelResolver {
     /** Second path: a public lookup service that answers with the raw CDN urls. */
     private fun fromSaveAnything(code: String, page: String): Reel? {
         val body = "{\"q\":\"" + page + "\",\"t\":\"media\",\"lang\":\"en\",\"v\":\"v2\"}"
+        // This service answers every failure with HTTP 200 and a status of "error", and
+        // a slow platform can hold the socket for ten seconds or more, so the status
+        // field is checked and the call is capped well short of the default timeout.
         val res = post(
             "https://saveanything.app/api/search",
             body,
             "application/json",
-            mapOf("Origin" to "https://saveanything.app", "Referer" to "https://saveanything.app/")
+            mapOf("Origin" to "https://saveanything.app", "Referer" to "https://saveanything.app/"),
+            readTimeoutMs = 15000
         )
-        val media = org.json.JSONObject(res).optJSONArray("media") ?: return null
+        val json = org.json.JSONObject(res)
+        if (json.optString("status") != "ok") return null
+        val media = json.optJSONArray("media") ?: return null
         if (media.length() < 2) return null
         val item = media.optJSONObject(1) ?: return null
         val url = item.optString("cdnUrl").ifEmpty { item.optString("url") }
@@ -167,13 +173,19 @@ class ReelResolver {
         return null
     }
 
-    private fun post(url: String, body: String, contentType: String, extra: Map<String, String>): String {
+    private fun post(
+        url: String,
+        body: String,
+        contentType: String,
+        extra: Map<String, String>,
+        readTimeoutMs: Int = 30000
+    ): String {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             instanceFollowRedirects = true
             connectTimeout = 20000
-            readTimeout = 30000
+            readTimeout = readTimeoutMs
             setRequestProperty("User-Agent", MOBILE_UA)
             setRequestProperty("Accept", "application/json,text/html")
             setRequestProperty("Content-Type", contentType)
