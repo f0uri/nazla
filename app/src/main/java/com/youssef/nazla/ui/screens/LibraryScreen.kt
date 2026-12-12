@@ -55,9 +55,8 @@ fun LibraryScreen(vm: NazlaViewModel) {
     ) {
         if (downloads.isEmpty()) {
             item {
-                GroupCard {
-                    EmptyState(title = s.libraryEmptyTitle, body = s.libraryEmptySub)
-                }
+                Spacer(Modifier.height(28.dp))
+                EmptyState(title = s.libraryEmptyTitle, body = s.libraryEmptySub)
             }
         }
         if (thisWeek.isNotEmpty()) {
