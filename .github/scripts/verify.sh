@@ -50,6 +50,14 @@ shot 06-settings-light-again
 launch
 tap_label "الإعدادات"
 shot 07-settings-after-restart-light
+say "== text size ladder: largest step"
+tap_label "حجم الخط"
+shot 08-text-size-sheet
+tap_label "تكبير 5"
+shot 09-settings-largest
+launch
+tap_label "الإعدادات"
+shot 10-settings-largest-after-restart
 say "== crashes"
 adb logcat -d -b crash | tail -40 | tee -a "$LOG"
 adb logcat -d | grep -iE "FATAL|AndroidRuntime.*Exception" | tail -20 | tee -a "$LOG" || true

@@ -251,9 +251,14 @@ class ScreensShot {
 
     /** The ladder at its top step, on the two screens that carry the most rows. */
     @Test
-    fun ladderLargestStep() {
+    fun ladderSettingsLargest() {
         seedHistory(listOf(sample(0), sample(1), sample(2)))
         shot("16-settings-largest", tab = NazlaTab.SETTINGS) { it.settings.setTextStep(11) }
+    }
+
+    @Test
+    fun ladderLibraryLargest() {
+        seedHistory(listOf(sample(0), sample(1), sample(2)))
         shot("17-library-largest", tab = NazlaTab.LIBRARY) { it.settings.setTextStep(11) }
     }
 
