@@ -127,6 +127,7 @@ private fun LibraryRow(
     onDelete: () -> Unit
 ) {
     val p = LocalNazla.current
+    val s = LocalStrings.current
     val stacked = TypeSteps.ratio(LocalTextStep.current) >= 1.6f
     PressableBox(
         onClick = onPlay,
