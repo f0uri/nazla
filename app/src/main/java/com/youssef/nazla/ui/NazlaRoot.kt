@@ -102,8 +102,9 @@ fun NazlaRoot(
         is NazlaViewModel.Stage.Saved -> IslandState.Done
         is NazlaViewModel.Stage.Failed -> IslandState.Error
     }
+    // The pill only appears while it has something to say, as the spec asks.
     val bandHeight by animateDpAsState(
-        targetValue = islandHeight(islandState),
+        targetValue = if (islandState == IslandState.Idle) 0.dp else islandHeight(islandState),
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 320f),
         label = "islandBand"
     )
@@ -157,12 +158,13 @@ fun NazlaRoot(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = statusTop + 6.dp)
-            ) {
-                DynamicIsland(
+            if (islandState != IslandState.Idle) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = statusTop + 6.dp)
+                ) {
+                    DynamicIsland(
                     state = islandState,
                     title = when (islandState) {
                         IslandState.Fetching -> s.islandFetching
@@ -186,10 +188,11 @@ fun NazlaRoot(
                         is NazlaViewModel.Stage.Failed -> errorLine(current.key, s, x)
                         else -> ""
                     },
-                    progress = (stage as? NazlaViewModel.Stage.Saving)?.let { it.percent / 100f },
-                    onCancel = vm::cancel,
-                    maxWidth = screenWidth
-                )
+                        progress = (stage as? NazlaViewModel.Stage.Saving)?.let { it.percent / 100f },
+                        onCancel = vm::cancel,
+                        maxWidth = screenWidth
+                    )
+                }
             }
 
             Column(
