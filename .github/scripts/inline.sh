@@ -20,10 +20,11 @@ adb install -r "$APK" 2>&1 | tee -a "$OUT/log.txt"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
 
 put() { # remote-name local-path
+  adb shell run-as "$PKG" mkdir -p files > /dev/null 2>&1
   adb shell "run-as $PKG sh -c 'cat > files/$1'" < "$2"
   size=$(adb shell run-as "$PKG" stat -c %s "files/$1" 2>/dev/null | tr -d '\r')
   say "media $1 = ${size:-0} bytes"
-  if [ "${size:-0}" -lt 10000 ]; then say "FAIL: $1 did not land in the app"; fi
+  if [ "${size:-0}" -lt 10000 ]; then say "FAIL: $1 did not land in the app"; exit 1; fi
 }
 put v.mp4 /tmp/vertical.mp4
 put w.mp4 /tmp/wide.mp4
