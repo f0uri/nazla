@@ -198,7 +198,7 @@ fun PlayerScreen(vm: NazlaViewModel) {
                         style = NazlaType.footnote
                     )
                     Text(
-                        text = formatDuration(playback?.durationMs ?: 0L),
+                        text = (playback?.durationMs ?: 0L).let { if (it > 0) formatDuration(it) else "" },
                         color = Color.White.copy(alpha = 0.75f),
                         style = NazlaType.footnote
                     )

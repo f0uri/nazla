@@ -31,6 +31,16 @@ object ResolveCache {
         return entry
     }
 
+    /** A poster taken from the saved file is kept with the entry, so a repeat has it. */
+    fun putThumbnail(page: String, thumbnail: String) {
+        synchronized(entries) {
+            val entry = entries[page] ?: return
+            entries[page] = Entry(
+                entry.url, entry.title, entry.author, thumbnail, entry.height, entry.expiresAt
+            )
+        }
+    }
+
     fun put(
         page: String,
         url: String,

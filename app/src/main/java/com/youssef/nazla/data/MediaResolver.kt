@@ -95,7 +95,7 @@ class MediaResolver {
             return@withContext Reel(
                 code = cached,
                 pageUrl = page,
-                title = hit.title,
+                title = titleOf(target),
                 author = hit.author,
                 thumbnail = hit.thumbnail,
                 videos = listOf(VideoVariant(type = 101, url = hit.url, height = hit.height))
@@ -118,9 +118,10 @@ class MediaResolver {
         Reel(
             code = key,
             pageUrl = page,
-            // No placeholder: a raw shortcode is not a title.
-            title = found.title.take(120),
-            author = found.author,
+            // The title is the platform's own name, lowercase Latin. A service's internal
+            // id or a file name is never shown.
+            title = titleOf(target),
+            author = "",
             thumbnail = found.thumbnail,
             videos = listOf(VideoVariant(type = 101, url = found.url, height = found.height))
         )
@@ -165,6 +166,21 @@ class MediaResolver {
         Service.TIKWM -> tikwm(page)
         Service.FX -> fxtwitter(page)
         Service.EMBED -> embed(page)
+    }
+
+    /** What the interface calls this platform. Never an id, never a caption. */
+    private fun titleOf(target: Platform): String = when (target) {
+        Platform.INSTAGRAM -> "instagram"
+        Platform.FACEBOOK -> "facebook"
+        Platform.TIKTOK -> "tiktok"
+        Platform.X -> "x"
+        Platform.YOUTUBE -> "youtube"
+        Platform.SNAPCHAT -> "snapchat"
+        Platform.PINTEREST -> "pinterest"
+        Platform.TWITCH -> "twitch"
+        Platform.THREADS -> "threads"
+        Platform.VIMEO -> "vimeo"
+        Platform.NONE -> ""
     }
 
     private fun platformName(target: Platform): String = when (target) {

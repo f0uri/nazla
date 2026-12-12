@@ -11,22 +11,27 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.youssef.nazla.BuildConfig
 import com.youssef.nazla.data.DownloadItem
+import com.youssef.nazla.data.Durations
 import com.youssef.nazla.data.HistoryStore
 import com.youssef.nazla.data.Http
 import com.youssef.nazla.data.Reel
 import com.youssef.nazla.data.ReelDownloader
 import com.youssef.nazla.data.ReelResolver
+import com.youssef.nazla.data.ResolveCache
 import com.youssef.nazla.data.Settings
+import com.youssef.nazla.data.Thumbs
 import com.youssef.nazla.data.VideoVariant
 import com.youssef.nazla.update.UpdateChecker
 import com.youssef.nazla.update.UpdateInfo
 import com.youssef.nazla.update.UpdateState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class NazlaViewModel(application: Application) : AndroidViewModel(application) {
@@ -116,6 +121,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     private var job: Job? = null
     private var pendingLink: String? = null
     private var lastReel: Reel? = null
+    private var localDurationMs = 0L
 
     init {
         Http.warm()
@@ -148,11 +154,19 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun sync() {
         val current = _playback.value ?: return
+        // A saved file has a real length in its own header. A stream may not: then the
+        // player is asked, and an unknown length stays zero so the interface shows nothing
+        // instead of a number that was never measured.
+        val duration = if (current.item.path.isNotEmpty() && localDurationMs > 0) {
+            localDurationMs
+        } else {
+            player.duration.coerceAtLeast(0L)
+        }
         _playback.value = current.copy(
             playing = player.isPlaying,
             buffering = player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0L),
-            durationMs = player.duration.coerceAtLeast(0L)
+            durationMs = duration
         )
     }
 
@@ -307,14 +321,28 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun play(item: DownloadItem) {
         _playerError.value = null
+        if (item.path.isNotEmpty()) {
+            viewModelScope.launch {
+                val measured = withContext(Dispatchers.IO) {
+                    Durations.of(getApplication(), item.uri)
+                }
+                if (_playback.value?.item?.uri == item.uri) {
+                    localDurationMs = measured
+                    sync()
+                }
+            }
+        } else {
+            localDurationMs = 0L
+        }
         if (_playback.value?.item?.uri != item.uri) {
             player.setMediaItem(MediaItem.fromUri(item.uri))
             player.prepare()
         }
         player.playWhenReady = true
         player.volume = if (_muted.value) 0f else 1f
-        _playback.value = Playback(item, streaming = false, playing = true, buffering = true, positionMs = player.currentPosition, durationMs = player.duration.coerceAtLeast(0L))
+        _playback.value = Playback(item, streaming = false, playing = true, buffering = true, positionMs = player.currentPosition, durationMs = localDurationMs)
         _playerOpen.value = true
+        if (item.thumbnail.isEmpty()) backfillPoster(item)
     }
 
     /** A signed CDN link expires; this asks the page again and keeps the position. */
@@ -366,8 +394,23 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                     val percent = if (total > 0) ((written * 100) / total).toInt().coerceIn(0, 100) else 0
                     _stage.value = Stage.Saving(percent, written, total)
                 }
-                history.add(item)
-                _stage.value = Stage.Saved(item)
+                val saved = if (item.thumbnail.isEmpty()) {
+                    val poster = withContext(Dispatchers.IO) {
+                        Thumbs.fromVideo(getApplication(), item.uri, item.code)
+                    }
+                    if (poster.isNullOrEmpty()) item else item.copy(thumbnail = poster)
+                } else {
+                    item
+                }
+                if (saved.thumbnail.isNotEmpty() && saved.thumbnail != item.thumbnail) {
+                    ResolveCache.putThumbnail(fresh.pageUrl, saved.thumbnail)
+                }
+                history.add(saved)
+                val shown = _playback.value
+                if (saved.thumbnail.isNotEmpty() && shown?.item?.code == saved.code) {
+                    _playback.value = shown.copy(item = shown.item.copy(thumbnail = saved.thumbnail))
+                }
+                _stage.value = Stage.Saved(saved)
                 pendingLink?.let { next ->
                     pendingLink = null
                     setLink(next)
@@ -375,6 +418,20 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 _stage.value = Stage.Failed("DOWNLOAD")
+            }
+        }
+    }
+
+    /** Older saved rows carry no poster; the file itself can still supply one. */
+    private fun backfillPoster(item: DownloadItem) {
+        viewModelScope.launch {
+            val poster = withContext(Dispatchers.IO) {
+                Thumbs.fromVideo(getApplication(), item.uri, item.code)
+            } ?: return@launch
+            history.add(item.copy(thumbnail = poster))
+            val current = _playback.value
+            if (current?.item?.uri == item.uri) {
+                _playback.value = current.copy(item = current.item.copy(thumbnail = poster))
             }
         }
     }
