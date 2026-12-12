@@ -86,8 +86,30 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Robolectric downloads its android-all runtime from Maven at test time, which the CI
+// runners rate limit. Resolve it through Gradle instead and run the tests offline.
+val robolectricDeps = configurations.create("robolectricDeps") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    add("robolectricDeps", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    testImplementation("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+}
+
+val robolectricDir = layout.buildDirectory.dir("robolectric-runtime")
+
+val copyRobolectricRuntime = tasks.register<Copy>("copyRobolectricRuntime") {
+    from(robolectricDeps)
+    into(robolectricDir)
+}
+
 // The screenshot harness renders screens on the JVM. It is not part of CI's release build.
 tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricRuntime)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
     if (name.contains("Release")) {
         exclude("**/shots/**")
     } else {
