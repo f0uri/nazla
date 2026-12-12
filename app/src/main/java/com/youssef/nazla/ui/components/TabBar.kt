@@ -31,8 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaType
@@ -50,7 +48,6 @@ fun FloatingTabBar(
     val p = LocalNazla.current
     val shape = RoundedCornerShape(999.dp)
     val icons: List<ImageVector> = listOf(Icons.Rounded.Home, Icons.Rounded.History, Icons.Rounded.Settings)
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Box(
         modifier = modifier
@@ -64,7 +61,8 @@ fun FloatingTabBar(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val cell = maxWidth / 3
             val offsetX by animateDpAsState(
-                targetValue = cell * (if (rtl) (2 - current.index) else current.index),
+                // Modifier.offset mirrors x in RTL, so the pill index is the same in both directions.
+                targetValue = cell * current.index,
                 animationSpec = tween(320, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)),
                 label = "thumb"
             )
