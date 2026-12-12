@@ -33,7 +33,16 @@ class ReelResolver {
         class Parse : Failure("PARSE_FAILED")
     }
 
+    private val tiktok = TikTokResolver()
+    private val x = XResolver()
+
+    /** Instagram, TikTok and X all land here; each has its own chain behind it. */
+    fun supports(link: String): Boolean =
+        extractCode(link) != null || tiktok.supports(link) || x.supports(link)
+
     suspend fun resolve(rawLink: String): Reel = withContext(Dispatchers.IO) {
+        if (tiktok.supports(rawLink)) return@withContext tiktok.resolve(rawLink)
+        if (x.supports(rawLink)) return@withContext x.resolve(rawLink)
         val code = extractCode(rawLink) ?: throw Failure.NotFound()
         val page = "https://www.instagram.com/reel/$code/"
 

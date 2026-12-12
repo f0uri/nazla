@@ -230,7 +230,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             playInline()
             return
         }
-        if (resolver.extractCode(link) == null) {
+        if (!resolver.supports(link)) {
             _stage.value = Stage.Failed("INVALID")
             return
         }
