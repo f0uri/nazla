@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -42,24 +43,25 @@ fun MiniPlayer(
     progress: Float,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalNazla.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val shape = RoundedCornerShape(999.dp)
+    // نغمة's list-row card: 18 dp corners, card surface, 10 dp padding, 56 dp cover.
+    val shape = RoundedCornerShape(18.dp)
     val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(76.dp)
             .clip(shape)
-            .background(p.glassStrong)
-            .border(0.5.dp, p.sep, shape)
+            .background(p.card)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 8.dp, end = 6.dp),
+                .padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PressableBox(
@@ -73,27 +75,46 @@ fun MiniPlayer(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Thumb(url = thumbUrl, size = 40.dp, radius = 10.dp)
-                    Spacer(Modifier.width(11.dp))
+                    Thumb(url = thumbUrl, size = 56.dp, radius = 14.dp, title = title)
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
                             color = p.label,
-                            style = NazlaType.subheadline.copy(fontWeight = FontWeight.SemiBold),
+                            style = NazlaType.headline,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = sub,
                             color = p.label2,
-                            style = NazlaType.footnote.copy(fontFeatureSettings = "tnum"),
+                            style = NazlaType.rowSub.copy(fontFeatureSettings = "tnum"),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
+            // The X that gets out of the reel, as he asked for on this bar.
+            PressableBox(
+                onClick = onClose,
+                scale = 0.92f,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(p.label.copy(alpha = 0.12f))
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = p.label,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
             Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 PressableBox(
                     onClick = onToggle,
@@ -118,22 +139,22 @@ fun MiniPlayer(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 26.dp)
-                .height(2.dp)
+                .padding(horizontal = 10.dp)
+                .height(4.dp)
         ) {
             if (rtl) {
                 Spacer(Modifier.weight((1f - clamped).coerceAtLeast(0.0001f)))
                 Box(
                     Modifier
                         .weight(clamped.coerceAtLeast(0.0001f))
-                        .height(2.dp)
+                        .height(4.dp)
                         .background(p.accent)
                 )
             } else {
                 Box(
                     Modifier
                         .weight(clamped.coerceAtLeast(0.0001f))
-                        .height(2.dp)
+                        .height(4.dp)
                         .background(p.accent)
                 )
                 Spacer(Modifier.weight((1f - clamped).coerceAtLeast(0.0001f)))

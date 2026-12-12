@@ -125,16 +125,6 @@ fun SettingsScreen(vm: NazlaViewModel, dark: Boolean) {
                     }
                 )
             }
-            Spacer(Modifier.height(9.dp))
-            Text(
-                text = x.versionFoot.format(
-                    "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
-                ),
-                color = p.label2,
-                style = NazlaType.footnote,
-                modifier = Modifier.padding(horizontal = 18.dp)
-            )
-            GroupFoot(text = s.settingsAboutFoot)
         }
     }
 }

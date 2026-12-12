@@ -11,6 +11,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -166,7 +167,7 @@ private fun ErrorFace(text: String, sub: String) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = text, color = Color.White, style = NazlaType.caption1, maxLines = 1)
             if (sub.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = sub,
                     color = Color.White.copy(alpha = 0.60f),
@@ -188,7 +189,6 @@ private fun WorkFace(title: String, sub: String, progress: Float?, onCancel: () 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        ProgressRing(progress)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -197,8 +197,10 @@ private fun WorkFace(title: String, sub: String, progress: Float?, onCancel: () 
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(Modifier.height(6.dp))
+            ProgressHairline(progress)
             if (sub.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = sub,
                     color = NazlaColors.IslandPercent,
@@ -227,6 +229,30 @@ private fun WorkFace(title: String, sub: String, progress: Float?, onCancel: () 
                 }
             }
         }
+    }
+}
+
+/** نغمة's progress geometry: a 4 dp hairline, filled from the start edge. */
+@Composable
+private fun ProgressHairline(progress: Float?) {
+    val sweep by animateFloatAsState(
+        targetValue = (progress ?: 0f).coerceIn(0f, 1f),
+        animationSpec = tween(200, easing = LinearEasing),
+        label = "hairline"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(Color.White.copy(alpha = 0.16f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(if (progress == null) 0.35f else sweep)
+                .height(4.dp)
+                .background(NazlaColors.Accent)
+        )
     }
 }
 

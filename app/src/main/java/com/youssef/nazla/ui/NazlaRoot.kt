@@ -221,7 +221,8 @@ fun NazlaRoot(
                         playing = current.playing,
                         progress = current.progress,
                         onToggle = vm::togglePlayPause,
-                        onOpen = vm::openPlayer
+                        onOpen = vm::openPlayer,
+                        onClose = vm::stopPlayback
                     )
                     Spacer(Modifier.height(8.dp))
                 }

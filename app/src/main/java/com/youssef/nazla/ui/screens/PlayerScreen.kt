@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -133,10 +133,10 @@ fun PlayerScreen(vm: NazlaViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GlassButton(Icons.Rounded.ExpandMore, s.playerClose) { vm.closePlayer() }
+                GlassButton(Icons.Rounded.Close, s.playerClose) { vm.closePlayer() }
                 Spacer(Modifier.width(10.dp))
                 val item = playback?.item
                 PlayerCaption(
@@ -185,7 +185,7 @@ fun PlayerScreen(vm: NazlaViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Scrubber(
                     progress = playback?.progress ?: 0f,
@@ -299,13 +299,12 @@ private fun GlassButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         onClick = onClick,
         scale = 0.92f,
         modifier = Modifier
-            .size(36.dp)
+            .size(44.dp)
             .clip(CircleShape)
-            .background(Color(0x61787880))
-            .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+            .background(Color.White.copy(alpha = 0.12f))
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(19.dp))
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -347,14 +346,14 @@ private fun Scrubber(progress: Float, onSeek: (Float) -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.dp)
+                .height(4.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.26f))
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth(shown.coerceIn(0f, 1f))
-                .height(3.dp)
+                .height(4.dp)
                 .clip(CircleShape)
                 .background(NazlaColors.Accent)
         )
@@ -375,8 +374,8 @@ fun PlayerCaption(handle: String, meta: String, modifier: Modifier = Modifier) {
         if (meta.isNotEmpty()) {
             Text(
                 text = meta,
-                color = Color.White.copy(alpha = 0.75f),
-                style = NazlaType.footnote,
+                color = Color.White.copy(alpha = 0.6f),
+                style = NazlaType.rowSub,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

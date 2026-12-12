@@ -206,6 +206,8 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                     _stage.value = Stage.Failed("NO_VIDEO")
                 } else {
                     _stage.value = Stage.Ready(reel, variant)
+                    // A fetched reel lands the user in the player, playing.
+                    preview()
                 }
             } catch (e: ReelResolver.Failure) {
                 _stage.value = Stage.Failed(e.code)
