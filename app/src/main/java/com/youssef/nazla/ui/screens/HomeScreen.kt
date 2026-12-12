@@ -89,9 +89,8 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
             }
         }
         when (val current = stage) {
-            is NazlaViewModel.Stage.Idle -> item {
-                GroupFoot(text = s.homeHint, modifier = Modifier.padding(top = 14.dp))
-            }
+            // The field carries the hint itself; the line under the button was a duplicate.
+            is NazlaViewModel.Stage.Idle -> Unit
             is NazlaViewModel.Stage.Resolving -> Unit
             is NazlaViewModel.Stage.Ready -> item {
                 StatusReady(current, onPreview = vm::preview, onSave = vm::download)

@@ -113,7 +113,7 @@ class Settings(context: Context) {
         private const val KEY_HAPTICS = "haptics"
         private const val KEY_WIFI_ONLY = "wifi_only"
         private const val KEY_QUALITY = "quality"
-        private const val KEY_TEXT_STEP = "text_step"
+        private const val KEY_TEXT_STEP = "text_step_v2"
         const val DEFAULT_TEXT_STEP = 3
     }
 }
