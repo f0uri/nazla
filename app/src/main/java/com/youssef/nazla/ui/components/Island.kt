@@ -103,7 +103,7 @@ fun DynamicIsland(
             .background(Color.Black)
     ) {
         when (state) {
-            IslandState.Idle -> IdleFace()
+            IslandState.Idle -> IdleFace(title)
             IslandState.Done -> DoneFace(title)
             IslandState.Error -> ErrorFace(title)
             IslandState.Fetching, IslandState.Saving -> WorkFace(
@@ -117,10 +117,9 @@ fun DynamicIsland(
 }
 
 @Composable
-private fun IdleFace() {
+private fun IdleFace(text: String) {
     Row(
-        modifier = Modifier
-            .padding(horizontal = 13.dp),
+        modifier = Modifier.padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -129,6 +128,14 @@ private fun IdleFace() {
                 .size(7.dp)
                 .clip(CircleShape)
                 .background(NazlaColors.Accent)
+        )
+        Text(
+            text = text,
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = NazlaFonts,
+            maxLines = 1
         )
     }
 }
