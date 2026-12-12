@@ -13,7 +13,17 @@ say "installed: $(adb shell dumpsys package "$PKG" | grep -m1 versionName | tr -
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
 adb shell am start -n "$PKG/.MainActivity" > /dev/null
 say "waiting for the quiet update check"
-sleep 15
+start=$(date +%s)
+for i in $(seq 1 12); do
+  sleep 5
+  adb shell uiautomator dump /sdcard/probe.xml > /dev/null 2>&1
+  if adb shell cat /sdcard/probe.xml | grep -q "يتوفر تحديث جديد"; then
+    say "card appeared after $(( $(date +%s) - start ))s"
+    break
+  fi
+done
+say "--- app log ---"
+adb logcat -d | grep -iE "nazla|update|github" | tail -30 | tee -a "$OUT/log.txt"
 adb exec-out screencap -p > "$OUT/01-green-card.png"
 adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1
 adb shell cat /sdcard/u.xml > "$OUT/ui-home.xml"
