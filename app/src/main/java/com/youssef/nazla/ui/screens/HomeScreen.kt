@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import com.youssef.nazla.update.UpdateState
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -93,10 +94,9 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
     val downloads by vm.downloads.collectAsState()
     val recent = downloads.take(3)
 
-    // Leaving the screen stops the inline player and frees it.
-    DisposableEffect(Unit) {
-        onDispose { vm.stopPlayback() }
-    }
+    // The player lives in the ViewModel, so leaving the tab only detaches the surface.
+    // Coming back re-attaches it and restores the source at the frame it left.
+    LaunchedEffect(Unit) { vm.restorePreview() }
 
     // The bar floats over the list, so the list ends above it: bar height plus a
     // 16 dp safety margin on top of the system navigation inset.
@@ -240,13 +240,24 @@ private fun StatusReady(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-                if (ratio <= 0f && thumb.isNotEmpty()) {
-                    androidx.compose.foundation.Image(
-                        painter = thumbPainter,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                // Until the player has a measured length it has no frame on the surface,
+                // so the poster sits on top; with no poster the app's own gradient holds
+                // the space. Black is never the idle state of a resolved reel.
+                if ((playback?.durationMs ?: 0L) <= 0L) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(com.youssef.nazla.ui.theme.hueGradient(ready.reel.code))
+                    ) {
+                        if (thumb.isNotEmpty()) {
+                            androidx.compose.foundation.Image(
+                                painter = thumbPainter,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
                 }
                 Box(
                     modifier = Modifier

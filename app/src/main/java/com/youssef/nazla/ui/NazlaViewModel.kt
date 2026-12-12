@@ -272,6 +272,40 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Called when the home screen is composed again. The player belongs to this ViewModel,
+     * so it outlives the screen; the surface does not. If the source was dropped, it is set
+     * again and prepared paused, which is what puts the first frame back on screen.
+     */
+    fun restorePreview() {
+        val current = _stage.value as? Stage.Ready ?: return
+        if (player.currentMediaItem != null) {
+            sync()
+            return
+        }
+        val item = playbackItem(current)
+        player.setMediaItem(MediaItem.fromUri(item.uri))
+        player.prepare()
+        player.playWhenReady = false
+        player.volume = if (_muted.value) 0f else 1f
+        _playback.value = Playback(
+            item, streaming = true, playing = false, buffering = true,
+            positionMs = 0L, durationMs = 0L
+        )
+    }
+
+    private fun playbackItem(current: Stage.Ready): DownloadItem = DownloadItem(
+        code = current.reel.code,
+        title = current.reel.title,
+        author = current.reel.author,
+        path = "",
+        uri = current.variant.url,
+        sizeBytes = 0L,
+        savedAt = System.currentTimeMillis(),
+        thumbnail = current.reel.thumbnail,
+        sourceUrl = current.reel.pageUrl
+    )
+
     /** Streams the resolved CDN file. Nothing is written to the phone here. */
     fun preview() {
         val current = _stage.value
