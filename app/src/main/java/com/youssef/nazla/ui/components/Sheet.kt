@@ -89,7 +89,6 @@ fun NazlaSheet(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val full = maxHeight
-                val medium = maxHeight * 0.5f
                 var large by remember { mutableStateOf(false) }
                 var drag by remember { mutableFloatStateOf(0f) }
                 Column(
@@ -100,7 +99,7 @@ fun NazlaSheet(
                             if (large) {
                                 Modifier.height(full * 0.94f)
                             } else {
-                                Modifier.heightIn(min = medium, max = full * 0.94f)
+                                Modifier.heightIn(max = full * 0.94f)
                             }
                         )
                         .offset { IntOffset(0, drag.roundToInt()) }
@@ -143,7 +142,7 @@ fun NazlaSheet(
                                 .width(36.dp)
                                 .height(5.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(Color.White.copy(alpha = 0.32f))
+                                .background(if (p.dark) Color.White.copy(alpha = 0.32f) else p.label3.copy(alpha = 0.5f))
                         )
                     }
                     Spacer(Modifier.height(13.dp))
