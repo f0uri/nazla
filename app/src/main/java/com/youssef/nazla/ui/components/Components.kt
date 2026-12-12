@@ -42,6 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -231,13 +234,28 @@ fun InfoRow(
 }
 
 @Composable
-fun NazlaSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+fun NazlaSwitch(
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    label: String? = null
+) {
     val p = LocalNazla.current
     val offset by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.86f, stiffness = 700f), label = "switch")
     val track by animateColorAsState(if (checked) p.accent else p.switchOff, label = "switchColor")
     Box(
         modifier = Modifier
-            .size(width = 51.dp, height = 44.dp),
+            .size(width = 51.dp, height = 44.dp)
+            .then(
+                if (label != null) {
+                    Modifier.semantics {
+                        contentDescription = label
+                        role = androidx.compose.ui.semantics.Role.Switch
+                    }
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         PressableBox(

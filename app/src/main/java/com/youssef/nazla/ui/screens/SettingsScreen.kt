@@ -58,7 +58,7 @@ fun SettingsScreen(vm: NazlaViewModel, dark: Boolean) {
                 InfoRow(
                     title = x.settingsWifiOnly,
                     trailing = {
-                        NazlaSwitch(checked = wifiOnly, onChange = vm.settings::setWifiOnly)
+                        NazlaSwitch(checked = wifiOnly, onChange = vm.settings::setWifiOnly, label = x.settingsWifiOnly)
                     }
                 )
             }
@@ -71,6 +71,7 @@ fun SettingsScreen(vm: NazlaViewModel, dark: Boolean) {
                     title = s.settingsDark,
                     trailing = {
                         NazlaSwitch(
+                            label = s.settingsDark,
                             checked = dark,
                             onChange = { on ->
                                 vm.settings.setTheme(
@@ -92,7 +93,7 @@ fun SettingsScreen(vm: NazlaViewModel, dark: Boolean) {
                 InfoRow(
                     title = x.settingsFeedbackRow,
                     trailing = {
-                        NazlaSwitch(checked = sound, onChange = vm.settings::setFeedback)
+                        NazlaSwitch(checked = sound, onChange = vm.settings::setFeedback, label = x.settingsFeedbackRow)
                     }
                 )
             }

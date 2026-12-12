@@ -9,17 +9,23 @@ class Settings(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences("nazla", Context.MODE_PRIVATE)
 
-    private val _theme = MutableStateFlow(prefs.getInt(KEY_THEME, THEME_SYSTEM))
+    // Shared, not per instance: the activity and the view model each build a Settings,
+    // and a change made through one has to be visible to the other straight away.
+    private val _theme = shared.theme
     val theme: StateFlow<Int> = _theme
 
-    private val _english = MutableStateFlow(prefs.getString(KEY_LANG, "ar") == "en")
+    private val _english = shared.english
     val english: StateFlow<Boolean> = _english
 
-    private val _sound = MutableStateFlow(prefs.getBoolean(KEY_SOUND, true))
+    private val _sound = shared.sound
     val sound: StateFlow<Boolean> = _sound
 
-    private val _haptics = MutableStateFlow(prefs.getBoolean(KEY_HAPTICS, true))
+    private val _haptics = shared.haptics
     val haptics: StateFlow<Boolean> = _haptics
+
+    init {
+        shared.load(prefs)
+    }
 
     fun setTheme(value: Int) {
         prefs.edit().putInt(KEY_THEME, value).apply()
@@ -47,7 +53,7 @@ class Settings(context: Context) {
         setHaptics(value)
     }
 
-    private val _wifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WIFI_ONLY, false))
+    private val _wifiOnly = shared.wifiOnly
     val wifiOnly: StateFlow<Boolean> = _wifiOnly
 
     fun setWifiOnly(value: Boolean) {
@@ -55,7 +61,7 @@ class Settings(context: Context) {
         _wifiOnly.value = value
     }
 
-    private val _quality = MutableStateFlow(prefs.getString(KEY_QUALITY, "best") ?: "best")
+    private val _quality = shared.quality
     val quality: StateFlow<String> = _quality
 
     fun setQuality(value: String) {
@@ -65,7 +71,29 @@ class Settings(context: Context) {
 
     fun languageTag(): String = prefs.getString(KEY_LANG, "ar") ?: "ar"
 
+    private class Shared {
+        val theme = MutableStateFlow(THEME_SYSTEM)
+        val english = MutableStateFlow(false)
+        val sound = MutableStateFlow(true)
+        val haptics = MutableStateFlow(true)
+        val wifiOnly = MutableStateFlow(false)
+        val quality = MutableStateFlow("best")
+        var loaded = false
+
+        fun load(prefs: android.content.SharedPreferences) {
+            if (loaded) return
+            theme.value = prefs.getInt(KEY_THEME, THEME_SYSTEM)
+            english.value = prefs.getString(KEY_LANG, "ar") == "en"
+            sound.value = prefs.getBoolean(KEY_SOUND, true)
+            haptics.value = prefs.getBoolean(KEY_HAPTICS, true)
+            wifiOnly.value = prefs.getBoolean(KEY_WIFI_ONLY, false)
+            quality.value = prefs.getString(KEY_QUALITY, "best") ?: "best"
+            loaded = true
+        }
+    }
+
     companion object {
+        private val shared = Shared()
         const val THEME_SYSTEM = 0
         const val THEME_LIGHT = 1
         const val THEME_DARK = 2

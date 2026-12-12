@@ -12,7 +12,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.youssef.nazla.data.DownloadItem
 import com.youssef.nazla.data.Reel
 import com.youssef.nazla.data.VideoVariant
-import com.youssef.nazla.ui.NazlaRoot
+import com.youssef.nazla.ui.NazlaApp
 import com.youssef.nazla.ui.NazlaViewModel
 import com.youssef.nazla.ui.components.NazlaTab
 import com.youssef.nazla.ui.theme.NazlaTheme
@@ -62,6 +62,11 @@ class ScreensShot {
         setup: (NazlaViewModel) -> Unit = {}
     ) {
         val vm = NazlaViewModel(app())
+        // The theme comes from the saved setting, exactly as it does in the app.
+        vm.settings.setTheme(
+            if (dark) com.youssef.nazla.data.Settings.THEME_DARK
+            else com.youssef.nazla.data.Settings.THEME_LIGHT
+        )
         setup(vm)
         compose.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
@@ -69,7 +74,7 @@ class ScreensShot {
             ) {
                 NazlaTheme(darkTheme = dark) {
                     Box(Modifier.fillMaxSize()) {
-                        NazlaRoot(vm = vm, dark = dark, onRecreate = {}, initialTab = tab)
+                        NazlaApp(vm = vm, onRecreate = {}, initialTab = tab)
                     }
                 }
             }
@@ -100,6 +105,38 @@ class ScreensShot {
         thumbnail = "",
         videos = listOf(VideoVariant(101, "https://example.invalid/v.mp4", 1080))
     )
+
+    /** The switch has to change the theme of a running screen, through the setting. */
+    @Test
+    fun appearanceSwitch() {
+        seedHistory(listOf(sample(0), sample(1)))
+        val vm = NazlaViewModel(app())
+        val activitySettings = com.youssef.nazla.data.Settings(app())
+        activitySettings.setTheme(com.youssef.nazla.data.Settings.THEME_LIGHT)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+            ) {
+                NazlaApp(vm = vm, onRecreate = {}, initialTab = NazlaTab.SETTINGS)
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/14-appearance-light.png")
+        compose.runOnIdle {
+            activitySettings.setTheme(com.youssef.nazla.data.Settings.THEME_DARK)
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/15-appearance-dark.png")
+    }
+
+    @Test
+    fun settingsShareTheTheme() {
+        val first = com.youssef.nazla.data.Settings(app())
+        val second = com.youssef.nazla.data.Settings(app())
+        first.setTheme(com.youssef.nazla.data.Settings.THEME_DARK)
+        org.junit.Assert.assertEquals(
+            com.youssef.nazla.data.Settings.THEME_DARK,
+            second.theme.value
+        )
+    }
 
     @Test
     fun homeIdle() {

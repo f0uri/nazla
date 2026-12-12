@@ -14,10 +14,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import com.youssef.nazla.data.Settings
-import com.youssef.nazla.ui.NazlaRoot
+import com.youssef.nazla.ui.NazlaApp
 import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.NazlaViewModel
-import com.youssef.nazla.ui.theme.NazlaTheme
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -39,9 +38,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Feedback.init(this)
         handleShare(intent)
-        val settings = Settings(this)
         setContent {
-            val theme by settings.theme.collectAsState()
+            val theme by vm.settings.theme.collectAsState()
             val dark = when (theme) {
                 Settings.THEME_LIGHT -> false
                 Settings.THEME_DARK -> true
@@ -52,9 +50,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !dark
                 controller.isAppearanceLightNavigationBars = !dark
             }
-            NazlaTheme(darkTheme = dark) {
-                NazlaRoot(vm = vm, dark = dark, onRecreate = { recreate() })
-            }
+            NazlaApp(vm = vm, onRecreate = { recreate() })
         }
     }
 
