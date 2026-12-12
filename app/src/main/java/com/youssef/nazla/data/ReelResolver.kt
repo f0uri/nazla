@@ -163,7 +163,7 @@ class ReelResolver {
             body,
             "application/json",
             mapOf("Origin" to "https://quicksave.my", "Referer" to "https://quicksave.my/"),
-            readTimeoutMs = 5000
+            readTimeoutMs = 15000
         ) ?: return null
         val formats = org.json.JSONObject(res).optJSONArray("formats") ?: return null
         for (i in 0 until formats.length()) {
