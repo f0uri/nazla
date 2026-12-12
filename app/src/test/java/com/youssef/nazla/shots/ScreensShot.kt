@@ -64,9 +64,13 @@ class ScreensShot {
         val vm = NazlaViewModel(app())
         setup(vm)
         compose.setContent {
-            NazlaTheme(darkTheme = dark) {
-                Box(Modifier.fillMaxSize()) {
-                    NazlaRoot(vm = vm, dark = dark, onRecreate = {}, initialTab = tab)
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+            ) {
+                NazlaTheme(darkTheme = dark) {
+                    Box(Modifier.fillMaxSize()) {
+                        NazlaRoot(vm = vm, dark = dark, onRecreate = {}, initialTab = tab)
+                    }
                 }
             }
         }

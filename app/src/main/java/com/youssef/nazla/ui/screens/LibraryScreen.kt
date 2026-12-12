@@ -19,7 +19,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.youssef.nazla.data.DownloadItem
@@ -44,7 +43,6 @@ fun LibraryScreen(vm: NazlaViewModel) {
     val x = LocalExtra.current
     val p = LocalNazla.current
     val downloads by vm.downloads.collectAsState()
-    val context = LocalContext.current
 
     val weekAgo = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
     val thisWeek = downloads.filter { it.savedAt >= weekAgo }
@@ -95,8 +93,14 @@ fun LibraryScreen(vm: NazlaViewModel) {
         }
         if (downloads.isNotEmpty()) {
             item {
+                val used = formatBytes(downloads.sumOf { it.sizeBytes })
+                val total = totalText()
                 GroupFoot(
-                    text = x.storage.format(storageText(context, downloads), totalText(context)),
+                    text = if (total.isEmpty()) {
+                        x.storageUsed.format(used)
+                    } else {
+                        x.storage.format(used, total)
+                    },
                     modifier = Modifier.padding(top = 9.dp)
                 )
             }
@@ -104,13 +108,9 @@ fun LibraryScreen(vm: NazlaViewModel) {
     }
 }
 
-private fun storageText(context: android.content.Context, items: List<DownloadItem>): String {
-    val used = items.sumOf { it.sizeBytes }
-    return formatBytes(used).ifEmpty { "0 MB" }
-}
-
-private fun totalText(context: android.content.Context): String = runCatching {
-    val stat = StatFs(Environment.getDataDirectory().absolutePath)
+private fun totalText(): String = runCatching {
+    val dir = Environment.getDataDirectory() ?: return ""
+    val stat = StatFs(dir.absolutePath)
     formatBytes(stat.blockCountLong * stat.blockSizeLong)
 }.getOrDefault("")
 
