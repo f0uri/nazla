@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -53,6 +54,7 @@ import com.youssef.nazla.ui.screens.LibraryScreen
 import com.youssef.nazla.ui.screens.PlayerScreen
 import com.youssef.nazla.ui.screens.SettingsScreen
 import com.youssef.nazla.ui.theme.LocalNazla
+import com.youssef.nazla.ui.theme.TypeSteps
 import kotlinx.coroutines.delay
 
 @Composable
@@ -81,6 +83,8 @@ fun NazlaRoot(
     val confirm by vm.confirm.collectAsState()
     val picker by vm.languagePicker.collectAsState()
     val qualityPicker by vm.qualityPicker.collectAsState()
+    val textPicker by vm.textPicker.collectAsState()
+    val textStep by vm.settings.textStep.collectAsState()
     val quality by vm.settings.quality.collectAsState()
     val toast by vm.toast.collectAsState()
     var tab by remember { mutableStateOf(initialTab) }
@@ -324,6 +328,27 @@ fun NazlaRoot(
                         onRecreate()
                     }
                     vm.closeLanguagePicker()
+                }
+            }
+
+            NazlaSheet(
+                visible = textPicker,
+                onDismiss = vm::closeTextPicker,
+                title = x.settingsTextSize,
+                message = null,
+                cancelLabel = s.cancel
+            ) {
+                val names = if (s.english) TypeSteps.namesEn else TypeSteps.namesAr
+                names.forEachIndexed { index, name ->
+                    SheetAction(
+                        icon = if (textStep == index) Icons.Rounded.Check else Icons.Rounded.FormatSize,
+                        label = name,
+                        primary = textStep == index,
+                        divider = index > 0
+                    ) {
+                        vm.settings.setTextStep(index)
+                        vm.closeTextPicker()
+                    }
                 }
             }
 

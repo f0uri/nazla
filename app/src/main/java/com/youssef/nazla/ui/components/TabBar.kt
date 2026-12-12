@@ -31,9 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.youssef.nazla.ui.theme.LocalNazla
+import com.youssef.nazla.ui.theme.LocalTextStep
 import com.youssef.nazla.ui.theme.NazlaType
+import com.youssef.nazla.ui.theme.TypeSteps
 
 enum class NazlaTab(val index: Int) { HOME(0), LIBRARY(1), SETTINGS(2) }
 
@@ -46,13 +49,18 @@ fun FloatingTabBar(
     modifier: Modifier = Modifier
 ) {
     val p = LocalNazla.current
+    // The capsule grows with the reader's text step so the labels never clip.
+    val ratio = TypeSteps.ratio(LocalTextStep.current)
+    val barHeight = 56.dp * ratio.coerceIn(1f, 1.7f)
+    val iconSize = 23.dp * ratio.coerceIn(1f, 1.35f)
+    val showLabels = ratio < 1.7f
     val shape = RoundedCornerShape(999.dp)
     val icons: List<ImageVector> = listOf(Icons.Rounded.Home, Icons.Rounded.History, Icons.Rounded.Settings)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(barHeight)
             .clip(shape)
             .background(p.glassStrong)
             .border(0.5.dp, p.sep, shape)
@@ -94,13 +102,17 @@ fun FloatingTabBar(
                                 icons[tab.index],
                                 contentDescription = null,
                                 tint = if (selected) p.accent else p.label2,
-                                modifier = Modifier.size(23.dp)
+                                modifier = Modifier.size(iconSize)
                             )
-                            Text(
-                                text = labels[tab.index],
-                                color = if (selected) p.accent else p.label2,
-                                style = NazlaType.caption2
-                            )
+                            if (showLabels) {
+                                Text(
+                                    text = labels[tab.index],
+                                    color = if (selected) p.accent else p.label2,
+                                    style = NazlaType.caption2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

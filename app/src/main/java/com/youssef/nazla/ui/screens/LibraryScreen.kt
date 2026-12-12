@@ -36,7 +36,9 @@ import com.youssef.nazla.ui.formatBytes
 import com.youssef.nazla.ui.ltr
 import com.youssef.nazla.ui.formatDate
 import com.youssef.nazla.ui.theme.LocalNazla
+import com.youssef.nazla.ui.theme.LocalTextStep
 import com.youssef.nazla.ui.theme.NazlaType
+import com.youssef.nazla.ui.theme.TypeSteps
 
 @Composable
 fun LibraryScreen(vm: NazlaViewModel) {
@@ -117,6 +119,7 @@ private fun totalText(): String = runCatching {
 @Composable
 private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit, onMore: () -> Unit) {
     val p = LocalNazla.current
+    val stacked = TypeSteps.ratio(LocalTextStep.current) >= 1.6f
     PressableBox(
         onClick = onPlay,
         onLongClick = onMore,
@@ -149,13 +152,22 @@ private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (stacked) {
+                    Text(
+                        text = ltr(formatBytes(item.sizeBytes)),
+                        color = p.label2,
+                        style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
+                    )
+                }
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = ltr(formatBytes(item.sizeBytes)),
-                color = p.label2,
-                style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
-            )
+            if (!stacked) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = ltr(formatBytes(item.sizeBytes)),
+                    color = p.label2,
+                    style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
+                )
+            }
             Spacer(Modifier.width(10.dp))
             Thumb(url = item.thumbnail, size = 44.dp, radius = 10.dp)
         }

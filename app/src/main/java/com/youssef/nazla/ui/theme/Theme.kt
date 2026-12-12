@@ -6,6 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -13,6 +14,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.youssef.nazla.R
 
 /**
@@ -120,26 +122,84 @@ val NazlaFonts = FontFamily(
     Font(R.font.ibm_plex_sans_arabic_semibold, FontWeight.SemiBold)
 )
 
-/** Apple's iOS text styles at the Large (default) step, tracking 0 for the Arabic face. */
-object NazlaType {
-    private fun text(size: Int, weight: FontWeight, leading: Int) = TextStyle(
-        fontFamily = NazlaFonts,
-        fontSize = size.sp,
-        fontWeight = weight,
-        lineHeight = leading.sp
+/**
+ * The Dynamic Type ladder from spec 1.2: twelve steps, and every style has its own
+ * size at each one. The spec tabulates Large Title, Title 2, Body and Footnote; a
+ * style that is not in the table is read off the two rows either side of it, and
+ * nothing is ever drawn below 11 sp.
+ */
+object TypeSteps {
+    const val COUNT = 12
+    const val DEFAULT = 3
+
+    val namesAr = listOf(
+        "صغير جدًا", "صغير", "متوسط", "افتراضي", "كبير", "كبير جدًا",
+        "الأكبر", "تكبير 1", "تكبير 2", "تكبير 3", "تكبير 4", "تكبير 5"
+    )
+    val namesEn = listOf(
+        "Extra small", "Small", "Medium", "Default", "Large", "Extra large",
+        "Largest", "Larger 1", "Larger 2", "Larger 3", "Larger 4", "Larger 5"
     )
 
-    val largeTitle = text(34, FontWeight.Normal, 41)
-    val title1 = text(28, FontWeight.Normal, 34)
-    val title2 = text(22, FontWeight.Normal, 28)
-    val title3 = text(20, FontWeight.SemiBold, 25)
-    val headline = text(17, FontWeight.SemiBold, 22)
-    val body = text(17, FontWeight.Normal, 22)
-    val callout = text(16, FontWeight.Normal, 21)
-    val subheadline = text(15, FontWeight.Normal, 20)
-    val footnote = text(13, FontWeight.Normal, 18)
-    val caption1 = text(12, FontWeight.SemiBold, 16)
-    val caption2 = text(11, FontWeight.Normal, 13)
+    private val largeTitle = listOf(31 to 38, 32 to 39, 33 to 40, 34 to 41, 36 to 43, 38 to 46,
+        40 to 48, 44 to 52, 48 to 57, 52 to 61, 56 to 66, 60 to 70)
+    private val title2 = listOf(19 to 24, 20 to 25, 21 to 26, 22 to 28, 24 to 30, 26 to 32,
+        28 to 34, 34 to 41, 39 to 47, 44 to 52, 50 to 59, 56 to 66)
+    private val body = listOf(14 to 19, 15 to 20, 16 to 21, 17 to 22, 19 to 24, 21 to 26,
+        23 to 29, 28 to 34, 33 to 40, 40 to 48, 47 to 56, 53 to 62)
+    private val footnote = listOf(12 to 16, 12 to 16, 12 to 16, 13 to 18, 15 to 20, 17 to 22,
+        19 to 24, 23 to 29, 27 to 33, 33 to 40, 38 to 46, 44 to 52)
+
+    private val rows = listOf(34 to largeTitle, 22 to title2, 17 to body, 13 to footnote)
+
+    fun sizeAt(baseSize: Int, step: Int): Int {
+        val s = step.coerceIn(0, COUNT - 1)
+        val hi = rows.firstOrNull { it.first >= baseSize } ?: rows.first()
+        val lo = rows.lastOrNull { it.first <= baseSize } ?: rows.last()
+        if (hi.first == lo.first) return hi.second[s].first
+        val t = (baseSize - lo.first).toFloat() / (hi.first - lo.first)
+        val size = lo.second[s].first + t * (hi.second[s].first - lo.second[s].first)
+        return size.roundToInt().coerceAtLeast(11)
+    }
+
+    /** How much bigger body text is than at the default step, for re-flow decisions. */
+    fun ratio(step: Int): Float = body[step.coerceIn(0, COUNT - 1)].first / 17f
+}
+
+val LocalTextStep = compositionLocalOf { TypeSteps.DEFAULT }
+
+/** Apple's iOS text styles, resolved at the reader's step. */
+object NazlaType {
+    @Composable
+    private fun at(baseSize: Int, baseLeading: Int, weight: FontWeight): TextStyle {
+        val step = LocalTextStep.current
+        val size = TypeSteps.sizeAt(baseSize, step)
+        val leading = (baseLeading * size / baseSize.toFloat()).roundToInt()
+        return style(size, weight, leading)
+    }
+
+    val largeTitle: TextStyle
+        @Composable get() = at(34, 41, FontWeight.Normal)
+    val title1: TextStyle
+        @Composable get() = at(28, 34, FontWeight.Normal)
+    val title2: TextStyle
+        @Composable get() = at(22, 28, FontWeight.Normal)
+    val title3: TextStyle
+        @Composable get() = at(20, 25, FontWeight.SemiBold)
+    val headline: TextStyle
+        @Composable get() = at(17, 22, FontWeight.SemiBold)
+    val body: TextStyle
+        @Composable get() = at(17, 22, FontWeight.Normal)
+    val callout: TextStyle
+        @Composable get() = at(16, 21, FontWeight.Normal)
+    val subheadline: TextStyle
+        @Composable get() = at(15, 20, FontWeight.Normal)
+    val footnote: TextStyle
+        @Composable get() = at(13, 18, FontWeight.Normal)
+    val caption1: TextStyle
+        @Composable get() = at(12, 16, FontWeight.SemiBold)
+    val caption2: TextStyle
+        @Composable get() = at(11, 13, FontWeight.Normal)
 }
 
 private fun style(size: Int, weight: FontWeight = FontWeight.Normal, leading: Int = size) = TextStyle(
@@ -150,23 +210,23 @@ private fun style(size: Int, weight: FontWeight = FontWeight.Normal, leading: In
 )
 
 private val NazlaTypography = Typography(
-    displayLarge = NazlaType.largeTitle,
-    displayMedium = NazlaType.title1,
-    headlineLarge = NazlaType.title2,
-    headlineMedium = NazlaType.title3,
-    titleLarge = NazlaType.headline,
-    titleMedium = NazlaType.body,
-    titleSmall = NazlaType.subheadline,
-    bodyLarge = NazlaType.body,
-    bodyMedium = NazlaType.callout,
-    bodySmall = NazlaType.subheadline,
+    displayLarge = style(34, FontWeight.Normal, 41),
+    displayMedium = style(28, FontWeight.Normal, 34),
+    headlineLarge = style(22, FontWeight.Normal, 28),
+    headlineMedium = style(20, FontWeight.SemiBold, 25),
+    titleLarge = style(17, FontWeight.SemiBold, 22),
+    titleMedium = style(17, FontWeight.Normal, 22),
+    titleSmall = style(15, FontWeight.Normal, 20),
+    bodyLarge = style(17, FontWeight.Normal, 22),
+    bodyMedium = style(16, FontWeight.Normal, 21),
+    bodySmall = style(15, FontWeight.Normal, 20),
     labelLarge = style(15, FontWeight.Medium, 20),
-    labelMedium = NazlaType.footnote,
-    labelSmall = NazlaType.caption2
+    labelMedium = style(13, FontWeight.Normal, 18),
+    labelSmall = style(11, FontWeight.Normal, 13)
 )
 
 @Composable
-fun NazlaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+fun NazlaTheme(darkTheme: Boolean, textStep: Int = TypeSteps.DEFAULT, content: @Composable () -> Unit) {
     val palette = if (darkTheme) DarkPalette else LightPalette
     val colors = if (darkTheme) {
         darkColorScheme(
@@ -185,7 +245,7 @@ fun NazlaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
             onSurface = palette.label
         )
     }
-    CompositionLocalProvider(LocalNazla provides palette) {
+    CompositionLocalProvider(LocalNazla provides palette, LocalTextStep provides textStep) {
         MaterialTheme(colorScheme = colors, typography = NazlaTypography, content = content)
     }
 }

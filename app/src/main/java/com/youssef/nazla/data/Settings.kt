@@ -61,6 +61,14 @@ class Settings(context: Context) {
         _wifiOnly.value = value
     }
 
+    private val _textStep = shared.textStep
+    val textStep: StateFlow<Int> = _textStep
+
+    fun setTextStep(value: Int) {
+        prefs.edit().putInt(KEY_TEXT_STEP, value).apply()
+        _textStep.value = value
+    }
+
     private val _quality = shared.quality
     val quality: StateFlow<String> = _quality
 
@@ -78,6 +86,7 @@ class Settings(context: Context) {
         val haptics = MutableStateFlow(true)
         val wifiOnly = MutableStateFlow(false)
         val quality = MutableStateFlow("best")
+        val textStep = MutableStateFlow(DEFAULT_TEXT_STEP)
         var loaded = false
 
         fun load(prefs: android.content.SharedPreferences) {
@@ -88,6 +97,7 @@ class Settings(context: Context) {
             haptics.value = prefs.getBoolean(KEY_HAPTICS, true)
             wifiOnly.value = prefs.getBoolean(KEY_WIFI_ONLY, false)
             quality.value = prefs.getString(KEY_QUALITY, "best") ?: "best"
+            textStep.value = prefs.getInt(KEY_TEXT_STEP, DEFAULT_TEXT_STEP)
             loaded = true
         }
     }
@@ -103,5 +113,7 @@ class Settings(context: Context) {
         private const val KEY_HAPTICS = "haptics"
         private const val KEY_WIFI_ONLY = "wifi_only"
         private const val KEY_QUALITY = "quality"
+        private const val KEY_TEXT_STEP = "text_step"
+        const val DEFAULT_TEXT_STEP = 3
     }
 }

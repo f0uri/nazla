@@ -65,6 +65,8 @@ import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaFonts
 import com.youssef.nazla.ui.theme.NazlaType
+import com.youssef.nazla.ui.theme.LocalTextStep
+import com.youssef.nazla.ui.theme.TypeSteps
 
 /** Every press goes through here: our own click, then the haptic, then the action. */
 @Composable
@@ -182,42 +184,94 @@ fun InfoRow(
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     val p = LocalNazla.current
+    val stacked = TypeSteps.ratio(LocalTextStep.current) >= 1.6f
     val body: @Composable BoxScope.() -> Unit = {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (chevron) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = null,
-                    tint = p.label3,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, color = p.label, style = NazlaType.body)
-                if (sub != null) {
+        if (stacked) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (chevron) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = null,
+                            tint = p.label3,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = title, color = p.label, style = NazlaType.body)
+                        if (sub != null) {
+                            Text(
+                                text = sub,
+                                color = p.label2,
+                                style = NazlaType.subheadline,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+                }
+                if (value != null) {
                     Text(
-                        text = sub,
+                        text = value,
                         color = p.label2,
-                        style = NazlaType.subheadline,
+                        style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
+                if (trailing != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) { trailing() }
+                }
             }
-            if (value != null) {
-                Text(
-                    text = value,
-                    color = p.label2,
-                    style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
-                )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (chevron) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = p.label3,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = title, color = p.label, style = NazlaType.body)
+                    if (sub != null) {
+                        Text(
+                            text = sub,
+                            color = p.label2,
+                            style = NazlaType.subheadline,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                }
+                if (value != null) {
+                    Text(
+                        text = value,
+                        color = p.label2,
+                        style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
+                    )
+                }
+                if (trailing != null) trailing()
             }
-            if (trailing != null) trailing()
         }
     }
     if (onClick != null) {

@@ -64,6 +64,8 @@ import com.youssef.nazla.ui.components.PressableBox
 import com.youssef.nazla.ui.formatDuration
 import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
+import com.youssef.nazla.ui.formatBytes
+import com.youssef.nazla.ui.ltr
 import com.youssef.nazla.ui.theme.NazlaType
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -136,12 +138,14 @@ fun PlayerScreen(vm: NazlaViewModel) {
             ) {
                 GlassButton(Icons.Rounded.ExpandMore, s.playerClose) { vm.closePlayer() }
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    text = playback?.item?.title?.ifEmpty { playback?.item?.code ?: "" } ?: "",
-                    color = Color.White,
-                    style = NazlaType.headline,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                val item = playback?.item
+                PlayerCaption(
+                    handle = item?.author?.takeIf { it.isNotEmpty() }?.let { "@" + it }
+                        ?: item?.code ?: "",
+                    meta = listOfNotNull(
+                        item?.quality?.takeIf { it.isNotEmpty() }?.let { ltr(it) },
+                        item?.sizeBytes?.takeIf { it > 0 }?.let { ltr(formatBytes(it)) }
+                    ).joinToString(" · "),
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(10.dp))
@@ -354,5 +358,28 @@ private fun Scrubber(progress: Float, onSeek: (Float) -> Unit) {
                 .clip(CircleShape)
                 .background(NazlaColors.Accent)
         )
+    }
+}
+
+/** Spec 5: the handle at 17/22 semibold over a 13/18 metadata line at 75% white. */
+@Composable
+fun PlayerCaption(handle: String, meta: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = handle,
+            color = Color.White,
+            style = NazlaType.headline,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (meta.isNotEmpty()) {
+            Text(
+                text = meta,
+                color = Color.White.copy(alpha = 0.75f),
+                style = NazlaType.footnote,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

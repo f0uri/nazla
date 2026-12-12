@@ -20,12 +20,13 @@ fun NazlaApp(
     initialTab: NazlaTab = NazlaTab.HOME
 ) {
     val theme by vm.settings.theme.collectAsState()
+    val textStep by vm.settings.textStep.collectAsState()
     val dark = when (theme) {
         Settings.THEME_LIGHT -> false
         Settings.THEME_DARK -> true
         else -> isSystemInDarkTheme()
     }
-    NazlaTheme(darkTheme = dark) {
+    NazlaTheme(darkTheme = dark, textStep = textStep) {
         NazlaRoot(vm = vm, dark = dark, onRecreate = onRecreate, initialTab = initialTab)
     }
 }

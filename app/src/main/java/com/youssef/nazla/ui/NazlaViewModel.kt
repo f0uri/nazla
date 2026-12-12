@@ -85,6 +85,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     private val _qualityPicker = MutableStateFlow(false)
     val qualityPicker: StateFlow<Boolean> = _qualityPicker
 
+    private val _textPicker = MutableStateFlow(false)
+    val textPicker: StateFlow<Boolean> = _textPicker
+
     private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val update: StateFlow<UpdateState> = _update
 
@@ -413,6 +416,14 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeLanguagePicker() {
         _languagePicker.value = false
+    }
+
+    fun openTextPicker() {
+        _textPicker.value = true
+    }
+
+    fun closeTextPicker() {
+        _textPicker.value = false
     }
 
     fun openQualityPicker() {

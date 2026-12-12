@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -244,5 +247,38 @@ class ScreensShot {
                 )
             )
         }
+    }
+
+    /** The ladder at its top step, on the two screens that carry the most rows. */
+    @Test
+    fun ladderLargestStep() {
+        seedHistory(listOf(sample(0), sample(1), sample(2)))
+        shot("16-settings-largest", tab = NazlaTab.SETTINGS) { it.settings.setTextStep(11) }
+        shot("17-library-largest", tab = NazlaTab.LIBRARY) { it.settings.setTextStep(11) }
+    }
+
+    /** The player caption: handle over metadata, on black. */
+    @Test
+    fun playerCaption() {
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+            ) {
+                NazlaTheme(darkTheme = true) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(androidx.compose.ui.graphics.Color.Black)
+                    ) {
+                        com.youssef.nazla.ui.screens.PlayerCaption(
+                            handle = "@youssef.m",
+                            meta = "1080p \u00b7 11.8 MB",
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/18-player-caption.png")
     }
 }

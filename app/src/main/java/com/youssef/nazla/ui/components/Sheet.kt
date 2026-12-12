@@ -15,7 +15,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -176,6 +180,7 @@ fun NazlaSheet(
                             .padding(horizontal = 12.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(if (p.dark) p.cardElev else p.card)
+                            .verticalScroll(rememberScrollState())
                     ) {
                         actions()
                     }

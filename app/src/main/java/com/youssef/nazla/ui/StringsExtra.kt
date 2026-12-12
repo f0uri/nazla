@@ -19,6 +19,7 @@ data class ExtraStrings(
     val versionFoot: String,
     val errWifiOnly: String,
     val qualityTitle: String,
+    val settingsTextSize: String,
     val playingNow: String
 )
 
@@ -38,6 +39,7 @@ private val ArExtra = ExtraStrings(
     versionFoot = "الإصدار %s · تحقق من التحديث يدويًا.",
     errWifiOnly = "التنزيل مضبوط على واي فاي فقط.",
     qualityTitle = "الجودة",
+    settingsTextSize = "حجم الخط",
     playingNow = "قيد التشغيل"
 )
 
@@ -57,6 +59,7 @@ private val EnExtra = ExtraStrings(
     versionFoot = "Version %s · Check for updates manually.",
     errWifiOnly = "Downloads are set to Wi-Fi only.",
     qualityTitle = "Quality",
+    settingsTextSize = "Text size",
     playingNow = "Playing"
 )
 

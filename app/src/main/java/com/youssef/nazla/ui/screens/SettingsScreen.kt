@@ -24,6 +24,7 @@ import com.youssef.nazla.ui.components.NazlaSwitch
 import com.youssef.nazla.ui.components.RowDivider
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaType
+import com.youssef.nazla.ui.theme.TypeSteps
 import com.youssef.nazla.update.UpdateState
 
 @Composable
@@ -35,6 +36,7 @@ fun SettingsScreen(vm: NazlaViewModel, dark: Boolean) {
     val sound by vm.settings.sound.collectAsState()
     val wifiOnly by vm.settings.wifiOnly.collectAsState()
     val quality by vm.settings.quality.collectAsState()
+    val textStep by vm.settings.textStep.collectAsState()
     val update by vm.update.collectAsState()
 
     LazyColumn(
@@ -88,6 +90,14 @@ fun SettingsScreen(vm: NazlaViewModel, dark: Boolean) {
                     value = if (english) "English" else "العربية",
                     chevron = true,
                     onClick = vm::openLanguagePicker
+                )
+                RowDivider(startIndent = 14.dp)
+                InfoRow(
+                    title = x.settingsTextSize,
+                    value = if (s.english) TypeSteps.namesEn[textStep.coerceIn(0, TypeSteps.COUNT - 1)]
+                            else TypeSteps.namesAr[textStep.coerceIn(0, TypeSteps.COUNT - 1)],
+                    chevron = true,
+                    onClick = vm::openTextPicker
                 )
                 RowDivider(startIndent = 14.dp)
                 InfoRow(
