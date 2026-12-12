@@ -18,6 +18,9 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.DisposableEffect
 import com.youssef.nazla.update.UpdateState
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -206,57 +209,70 @@ private fun StatusReady(
     val p = LocalNazla.current
     val playback by vm.playback.collectAsState()
     val muted by vm.muted.collectAsState()
+    val ratio by vm.videoRatio.collectAsState()
     GroupCard(modifier = Modifier.padding(top = 16.dp)) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(9f / 16f)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.Black)
-            ) {
-                androidx.compose.ui.viewinterop.AndroidView(
-                    factory = { context ->
-                        androidx.media3.ui.PlayerView(context).apply {
-                            useController = false
-                            player = vm.player
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+            // The frame takes the video's own aspect, so fit and fill are the same
+            // thing: no letterbox, no crop. A tall video scales down to fit instead.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val r = if (ratio > 0f) ratio else 9f / 16f
+                val maxFrameHeight = maxHeight * 0.62f
+                val byWidth = maxWidth / r
+                val targetWidth = if (byWidth <= maxFrameHeight) maxWidth else maxFrameHeight * r
+                val targetHeight = if (byWidth <= maxFrameHeight) byWidth else maxFrameHeight
+                // A ratio change mid-playback resizes the frame smoothly.
+                val frameWidth by animateDpAsState(targetWidth, tween(220), label = "frameW")
+                val frameHeight by animateDpAsState(targetHeight, tween(220), label = "frameH")
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { vm.togglePlayPause() }
-                )
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .align(Alignment.Center)
+                        .size(frameWidth, frameHeight)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color.Black)
                 ) {
-                    PlayerIconButton(
-                        icon = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                        label = if (muted) s.playerUnmute else s.playerMute,
-                        onClick = vm::toggleMute
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { context ->
+                            androidx.media3.ui.PlayerView(context).apply {
+                                useController = false
+                                player = vm.player
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
                     )
-                    PlayerIconButton(
-                        icon = Icons.Rounded.Fullscreen,
-                        label = s.playerClose,
-                        onClick = vm::openPlayer
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { vm.togglePlayPause() }
                     )
-                }
-                if (playback?.playing != true) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         PlayerIconButton(
-                            icon = Icons.Rounded.PlayArrow,
-                            label = s.mediaPlay,
-                            big = true,
-                            onClick = vm::togglePlayPause
+                            icon = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                            label = if (muted) s.playerUnmute else s.playerMute,
+                            onClick = vm::toggleMute
                         )
+                        PlayerIconButton(
+                            icon = Icons.Rounded.Fullscreen,
+                            label = s.playerClose,
+                            onClick = vm::openPlayer
+                        )
+                    }
+                    if (playback?.playing != true) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            PlayerIconButton(
+                                icon = Icons.Rounded.PlayArrow,
+                                label = s.mediaPlay,
+                                big = true,
+                                onClick = vm::togglePlayPause
+                            )
+                        }
                     }
                 }
             }

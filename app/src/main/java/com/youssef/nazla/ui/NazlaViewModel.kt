@@ -107,6 +107,10 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     private val _playback = MutableStateFlow<Playback?>(null)
     val playback: StateFlow<Playback?> = _playback
 
+    /** Width / height of the video actually loaded, so the frame can match it exactly. */
+    private val _videoRatio = MutableStateFlow(0f)
+    val videoRatio: StateFlow<Float> = _videoRatio
+
     private val _playerOpen = MutableStateFlow(false)
     val playerOpen: StateFlow<Boolean> = _playerOpen
 
@@ -117,6 +121,12 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     init {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    _videoRatio.value =
+                        videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
             override fun onPlaybackStateChanged(playbackState: Int) = sync()
             override fun onPlayerError(error: PlaybackException) {
                 val current = _playback.value ?: return
