@@ -46,6 +46,7 @@ import com.youssef.nazla.ui.components.TextButtonSmall
 import com.youssef.nazla.ui.components.Thumb
 import com.youssef.nazla.ui.components.UrlField
 import com.youssef.nazla.ui.formatBytes
+import com.youssef.nazla.ui.ltr
 import com.youssef.nazla.ui.formatDate
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaType
@@ -246,7 +247,7 @@ private fun StatusSaving(saving: NazlaViewModel.Stage.Saving, onCancel: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (saving.total > 0) {
-                        "${formatBytes(saving.written)} / ${formatBytes(saving.total)}"
+                        ltr("${formatBytes(saving.written)} / ${formatBytes(saving.total)}")
                     } else {
                         s.stateSavingSub
                     },
@@ -358,7 +359,7 @@ private fun RecentRow(item: DownloadItem, english: Boolean, onClick: () -> Unit,
             }
             Spacer(Modifier.width(10.dp))
             Text(
-                text = formatBytes(item.sizeBytes),
+                text = ltr(formatBytes(item.sizeBytes)),
                 color = p.label2,
                 style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
             )

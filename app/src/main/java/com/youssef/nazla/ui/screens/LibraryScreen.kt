@@ -33,6 +33,7 @@ import com.youssef.nazla.ui.components.PressableBox
 import com.youssef.nazla.ui.components.RowDivider
 import com.youssef.nazla.ui.components.Thumb
 import com.youssef.nazla.ui.formatBytes
+import com.youssef.nazla.ui.ltr
 import com.youssef.nazla.ui.formatDate
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaType
@@ -97,9 +98,9 @@ fun LibraryScreen(vm: NazlaViewModel) {
                 val total = totalText()
                 GroupFoot(
                     text = if (total.isEmpty()) {
-                        x.storageUsed.format(used)
+                        x.storageUsed.format(ltr(used))
                     } else {
-                        x.storage.format(used, total)
+                        x.storage.format(ltr(used), ltr(total))
                     },
                     modifier = Modifier.padding(top = 9.dp)
                 )
@@ -152,7 +153,7 @@ private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit,
             }
             Spacer(Modifier.width(10.dp))
             Text(
-                text = formatBytes(item.sizeBytes),
+                text = ltr(formatBytes(item.sizeBytes)),
                 color = p.label2,
                 style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
             )

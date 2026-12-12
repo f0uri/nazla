@@ -5,6 +5,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Wraps a Latin number so it keeps its own order inside an Arabic sentence. */
+fun ltr(text: String): String = "\u200E" + text + "\u200E"
+
 fun formatBytes(bytes: Long): String {
     if (bytes <= 0L) return ""
     val kb = bytes / 1024.0
