@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import com.youssef.nazla.data.Settings
 import com.youssef.nazla.ui.NazlaRoot
+import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.NazlaViewModel
 import com.youssef.nazla.ui.theme.NazlaTheme
 import java.util.Locale
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Feedback.init(this)
         handleShare(intent)
         val settings = Settings(this)
         setContent {
