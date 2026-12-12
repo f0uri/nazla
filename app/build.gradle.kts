@@ -28,6 +28,11 @@ android {
             ?: "https://api.github.com/repos/f0uri/nazla/releases/latest"
         buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
         resourceConfigurations += listOf("ar", "en")
+        // yt-dlp ships a Python runtime and ffmpeg for every ABI; phones need the ARM
+        // ones only, so the x86 builds stay out of the APK.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
