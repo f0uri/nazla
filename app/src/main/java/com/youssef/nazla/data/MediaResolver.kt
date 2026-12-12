@@ -13,7 +13,9 @@ import java.net.URLEncoder
  */
 class MediaResolver {
 
-    enum class Platform { YOUTUBE, INSTAGRAM, TIKTOK, X, SNAPCHAT, PINTEREST, TWITCH, THREADS, VIMEO, NONE }
+    enum class Platform {
+        YOUTUBE, INSTAGRAM, TIKTOK, X, FACEBOOK, SNAPCHAT, PINTEREST, TWITCH, THREADS, VIMEO, NONE
+    }
 
     private enum class Service { SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX }
 
@@ -24,6 +26,8 @@ class MediaResolver {
             Regex("(^|\\.)instagram\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.INSTAGRAM
             Regex("(^|\\.)tiktok\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.TIKTOK
             Regex("(^|\\.)(x|twitter)\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) && xId(url) != null -> Platform.X
+            // The /share/v/ form is what resolves, so the link is passed on as it came.
+            Regex("(^|\\.)facebook\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.FACEBOOK
             Regex("(^|\\.)snapchat\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.SNAPCHAT
             Regex("(^|\\.)(pinterest\\.[a-z.]+|pin\\.it)/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.PINTEREST
             Regex("(^|\\.)twitch\\.tv/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.TWITCH
@@ -60,6 +64,7 @@ class MediaResolver {
         Platform.INSTAGRAM -> listOf(Service.SAVEANYTHING, Service.STUDIO, Service.QUICKSAVE)
         Platform.TIKTOK -> listOf(Service.TIKWM, Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.X -> listOf(Service.FX, Service.LISTNR_BFF, Service.GENDOWNLOAD, Service.QUICKSAVE)
+        Platform.FACEBOOK -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.SNAPCHAT -> listOf(Service.QUICKSAVE)
         Platform.PINTEREST -> listOf(Service.QUICKSAVE, Service.SAVEANYTHING)
         Platform.TWITCH -> listOf(Service.SAVEANYTHING, Service.QUICKSAVE, Service.GENDOWNLOAD)
@@ -109,6 +114,7 @@ class MediaResolver {
         Platform.TIKTOK -> "tiktok"
         Platform.PINTEREST -> "pinterest"
         Platform.THREADS -> "threads"
+        Platform.FACEBOOK -> "facebook"
         else -> "instagram"
     }
 
