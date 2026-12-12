@@ -106,7 +106,8 @@ fun NazlaRoot(
     val islandState = when (stage) {
         is NazlaViewModel.Stage.Idle -> IslandState.Idle
         is NazlaViewModel.Stage.Ready -> IslandState.Idle
-        is NazlaViewModel.Stage.Resolving -> IslandState.Fetching
+        // The fetch reports on the CTA itself, so the pill stays out of the way.
+        is NazlaViewModel.Stage.Resolving -> IslandState.Idle
         is NazlaViewModel.Stage.Saving -> IslandState.Saving
         is NazlaViewModel.Stage.Saved -> IslandState.Done
         is NazlaViewModel.Stage.Failed -> IslandState.Error

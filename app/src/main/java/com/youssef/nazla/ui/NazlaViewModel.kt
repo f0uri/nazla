@@ -187,6 +187,10 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             _stage.value = Stage.Failed("EMPTY")
             return
         }
+        if (BuildConfig.DEBUG && link == "test://resolving") {
+            _stage.value = Stage.Resolving
+            return
+        }
         if (_stage.value is Stage.Saving) {
             pendingLink = link
             return

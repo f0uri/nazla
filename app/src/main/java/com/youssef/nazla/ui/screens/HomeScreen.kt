@@ -84,6 +84,7 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
                     text = s.homeDownload,
                     icon = Icons.Rounded.CloudDownload,
                     enabled = stage !is NazlaViewModel.Stage.Resolving && stage !is NazlaViewModel.Stage.Saving,
+                    busy = stage is NazlaViewModel.Stage.Resolving,
                     onClick = vm::analyze
                 )
             }

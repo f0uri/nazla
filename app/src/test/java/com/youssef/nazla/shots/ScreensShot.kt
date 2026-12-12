@@ -286,4 +286,13 @@ class ScreensShot {
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/18-player-caption.png")
     }
+
+    /** The fetch reports on the CTA, and the pill stays quiet. */
+    @Test
+    fun homeFetching() {
+        shot("19-home-fetching") { vm ->
+            vm.setLink("test://resolving")
+            vm.analyze()
+        }
+    }
 }
