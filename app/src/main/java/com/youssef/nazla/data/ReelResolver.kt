@@ -62,6 +62,8 @@ class ReelResolver {
         runCatching { fromSaveAnything(code, page) }.getOrNull()?.let { return@withContext it }
         runCatching { fromDownloadgram(code, page) }.getOrNull()?.let { return@withContext it }
         runCatching { fromQuicksave(code, page) }.getOrNull()?.let { return@withContext it }
+        runCatching { fromStudio(code, page) }.getOrNull()?.let { return@withContext it }
+        runCatching { fromListnr(code, page) }.getOrNull()?.let { return@withContext it }
 
         // Fallback for a page the embed does not carry: the reader proxy returns the
         // page as Instagram served it, with the older video_versions list.
@@ -148,6 +150,57 @@ class ReelResolver {
             title = code,
             author = "",
             thumbnail = item.optString("thumb"),
+            videos = listOf(VideoVariant(type = 101, url = url, height = 0))
+        )
+    }
+
+    /**
+     * The two listnr endpoints, last in the chain. Their upstream answers 503 now and
+     * then and a failed body still comes back as HTTP 200, so both the code and the
+     * body have to agree before the url is taken.
+     */
+    private fun fromStudio(code: String, page: String): Reel? {
+        val body = "{\"url\":\"" + page + "\"}"
+        val res = post(
+            "https://studio.listnr.ai/api/downloaders/instagram",
+            body,
+            "application/json",
+            emptyMap(),
+            readTimeoutMs = 20000
+        ) ?: return null
+        val json = org.json.JSONObject(res)
+        if (!json.optBoolean("success", false)) return null
+        val data = json.optJSONObject("data") ?: return null
+        val url = data.optString("videoUrl")
+        if (url.isEmpty() || !Http.downloads(url)) return null
+        return Reel(
+            code = code,
+            pageUrl = page,
+            title = code,
+            author = "",
+            thumbnail = data.optString("thumbnail"),
+            videos = listOf(VideoVariant(type = 101, url = url, height = 0))
+        )
+    }
+
+    private fun fromListnr(code: String, page: String): Reel? {
+        val body = "{\"url\":\"" + page + "\",\"platform\":\"instagram\",\"type\":\"video\"}"
+        val res = post(
+            "https://bff.listnr.tech/backend/user/getInfoYT",
+            body,
+            "application/json",
+            emptyMap(),
+            readTimeoutMs = 20000
+        ) ?: return null
+        val json = org.json.JSONObject(res)
+        val url = json.optString("url")
+        if (url.isEmpty() || !Http.downloads(url)) return null
+        return Reel(
+            code = code,
+            pageUrl = page,
+            title = code,
+            author = "",
+            thumbnail = json.optJSONObject("data")?.optString("thumb") ?: "",
             videos = listOf(VideoVariant(type = 101, url = url, height = 0))
         )
     }
