@@ -401,18 +401,9 @@ fun NazlaRoot(
     }
 }
 
-private fun errorLine(key: String, s: Strings, x: ExtraStrings): String = when (key) {
-    "EMPTY" -> s.errEmpty
-    "INVALID" -> s.errInvalid
-    "NOT_FOUND" -> s.errNotFound
-    "LOGIN_REQUIRED" -> s.errLogin
-    "RATE_LIMITED" -> s.errRate
-    "PARSE_FAILED" -> s.errParse
-    "NO_VIDEO" -> s.errNoVideo
-    "DOWNLOAD" -> s.errDownload
-    "WIFI_ONLY" -> x.errWifiOnly
-    else -> s.errNetwork
-}
+// One line for every failure, as asked: no explanation, no advice. The card keeps
+// the retry control.
+private fun errorLine(key: String, s: Strings, x: ExtraStrings): String = s.errFailed
 
 private fun toastText(key: String?, s: Strings): String? = when (key) {
     null -> null

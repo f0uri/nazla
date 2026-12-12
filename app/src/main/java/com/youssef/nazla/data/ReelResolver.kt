@@ -15,8 +15,16 @@ import java.net.URL
  */
 class ReelResolver {
 
+    private companion object {
+        const val MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/126.0.0.0 Mobile Safari/537.36"
+    }
+
+
     sealed class Failure(val code: String) : Exception(code) {
         class LoginRequired : Failure("LOGIN_REQUIRED")
+        class AgeRestricted : Failure("AGE_RESTRICTED")
         class NotFound : Failure("NOT_FOUND")
         class RateLimited : Failure("RATE_LIMITED")
         class Network : Failure("NETWORK")
@@ -26,18 +34,79 @@ class ReelResolver {
     suspend fun resolve(rawLink: String): Reel = withContext(Dispatchers.IO) {
         val code = extractCode(rawLink) ?: throw Failure.NotFound()
         val page = "https://www.instagram.com/reel/$code/"
-        val connection = (URL("https://r.jina.ai/$page").openConnection() as HttpURLConnection).apply {
+
+        // The public page asks for a login. The embed endpoint does not: it serves the
+        // reel's own markup, with the progressive MP4 in it, to a plain mobile browser.
+        val embed = try {
+            get("https://www.instagram.com/reel/$code/embed/captioned/", MOBILE_UA)
+        } catch (e: Failure) {
+            null
+        }
+        if (embed != null) {
+            parseEmbed(code, page, embed)?.let { return@withContext it }
+            val flat = embed.replace("\\", "")
+            if (Regex("Age-restricted|age_restricted", RegexOption.IGNORE_CASE).containsMatchIn(flat)) {
+                throw Failure.AgeRestricted()
+            }
+        }
+
+        // Fallback for a page the embed does not carry: the reader proxy returns the
+        // page as Instagram served it, with the older video_versions list.
+        val html = try {
+            get("https://r.jina.ai/$page", "Nazla/1.0 (Android)", mapOf("x-return-format" to "html"))
+        } catch (e: Failure) {
+            if (embed == null) throw e else throw Failure.Parse()
+        }
+        val flatHtml = html.replace("\\/", "/")
+        if (Regex("Age-restricted|age_restricted", RegexOption.IGNORE_CASE).containsMatchIn(flatHtml)) {
+            throw Failure.AgeRestricted()
+        }
+        if (Regex("accounts/login|LoginAndSignupPage|login_required").containsMatchIn(flatHtml)) {
+            throw Failure.LoginRequired()
+        }
+        if (Regex("Page Not Found|isn't available|may have been removed").containsMatchIn(flatHtml)) {
+            throw Failure.NotFound()
+        }
+        parseVersions(code, page, html, flatHtml)
+    }
+
+    /** Reads the reel out of the embed page's own JSON. */
+    private fun parseEmbed(code: String, page: String, html: String): Reel? {
+        // The JSON sits inside a script as an escaped string: dropping the backslashes
+        // turns both \/ and \" back into a plain URL and plain JSON.
+        val flat = html.replace("\\", "")
+        val video = Regex("\"video_url\":\"(https?://[^\"]+)\"").find(flat)?.groupValues?.get(1)
+            ?: return null
+        val thumb = Regex("\"display_url\":\"(https?://[^\"]+)\"").find(flat)?.groupValues?.get(1) ?: ""
+        val author = Regex("\"username\":\"([A-Za-z0-9._]+)\"").find(flat)?.groupValues?.get(1)
+            ?.let { "@$it" } ?: ""
+        val height = Regex("\"height\":(\\d+)").find(flat)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        return Reel(
+            code = code,
+            pageUrl = page,
+            title = code,
+            author = author,
+            thumbnail = thumb,
+            videos = listOf(VideoVariant(type = 101, url = video, height = height))
+        )
+    }
+
+    private fun get(url: String, userAgent: String, extra: Map<String, String> = emptyMap()): String {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            instanceFollowRedirects = true
             connectTimeout = 20000
             readTimeout = 30000
-            setRequestProperty("x-return-format", "html")
-            setRequestProperty("Accept", "text/html")
-            setRequestProperty("User-Agent", "Nazla/1.0 (Android)")
+            setRequestProperty("User-Agent", userAgent)
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+            setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            extra.forEach { (key, value) -> setRequestProperty(key, value) }
         }
-        val html = try {
+        return try {
             when (connection.responseCode) {
                 200 -> connection.inputStream.bufferedReader().use { it.readText() }
-                429, 403 -> throw Failure.RateLimited()
+                429 -> throw Failure.RateLimited()
+                404 -> throw Failure.NotFound()
                 else -> throw Failure.Network()
             }
         } catch (e: Failure) {
@@ -47,7 +116,6 @@ class ReelResolver {
         } finally {
             connection.disconnect()
         }
-        parse(code, page, html)
     }
 
     fun extractCode(link: String): String? {
@@ -63,17 +131,11 @@ class ReelResolver {
         return null
     }
 
-    private fun parse(code: String, page: String, html: String): Reel {
+    private fun parseVersions(code: String, page: String, html: String, unescaped: String): Reel {
         val unescaped = html.replace("\\/", "/")
         val block = Regex("\"video_versions\"\\s*:\\s*\\[(.{0,20000}?)]\\s*[,}]", RegexOption.DOT_MATCHES_ALL)
             .find(unescaped)?.groupValues?.get(1)
-            ?: throw when {
-                Regex("accounts/login|LoginAndSignupPage|login_required").containsMatchIn(unescaped) ->
-                    Failure.LoginRequired()
-                Regex("Page Not Found|isn't available|may have been removed").containsMatchIn(unescaped) ->
-                    Failure.NotFound()
-                else -> Failure.Parse()
-            }
+            ?: throw Failure.Parse()
         val variants = Regex("\\{[^{}]*?\"type\":(\\d+)[^{}]*?\"url\":\"(https:[^\"]+)\"")
             .findAll(block)
             .map { match ->

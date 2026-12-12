@@ -487,18 +487,8 @@ private fun StatusFailed(key: String, onRetry: () -> Unit) {
     val s = LocalStrings.current
     val x = LocalExtra.current
     val p = LocalNazla.current
-    val message = when (key) {
-        "EMPTY" -> s.errEmpty
-        "INVALID" -> s.errInvalid
-        "NOT_FOUND" -> s.errNotFound
-        "LOGIN_REQUIRED" -> s.errLogin
-        "RATE_LIMITED" -> s.errRate
-        "PARSE_FAILED" -> s.errParse
-        "NO_VIDEO" -> s.errNoVideo
-        "DOWNLOAD" -> s.errDownload
-        "WIFI_ONLY" -> x.errWifiOnly
-        else -> s.errNetwork
-    }
+    // One short line for every failure; the retry control carries the action.
+    val message = s.errFailed
     GroupCard(modifier = Modifier.padding(top = 16.dp)) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
