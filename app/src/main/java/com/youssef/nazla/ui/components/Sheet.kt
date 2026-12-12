@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -114,7 +115,7 @@ fun NazlaSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp)
+                            .padding(top = 8.dp)
                             .pointerInput(Unit) {
                                 detectTapGestures { large = !large }
                             }
@@ -143,10 +144,10 @@ fun NazlaSheet(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(36.dp)
+                                .width(38.dp)
                                 .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(if (p.dark) Color.White.copy(alpha = 0.32f) else p.label3.copy(alpha = 0.5f))
+                                .clip(CircleShape)
+                                .background(p.label.copy(alpha = 0.3f))
                         )
                     }
                     Spacer(Modifier.height(13.dp))
@@ -165,7 +166,7 @@ fun NazlaSheet(
                             Text(
                                 text = message,
                                 color = p.label2,
-                                style = NazlaType.footnote,
+                                style = NazlaType.rowSub,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -260,7 +261,7 @@ fun SheetAction(
                     tint = if (danger) p.destructive else p.label2,
                     modifier = Modifier.size(20.dp)
                 )
-                Text(text = label, color = color, style = NazlaType.body)
+                Text(text = label, color = color, style = NazlaType.headline)
             }
         }
     }

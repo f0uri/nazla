@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -68,22 +69,22 @@ val LightPalette = Palette(
     card = Color(0xFFFFFFFF),
     cardElev = Color(0xFFFFFFFF),
     label = Color(0xFF000000),
-    label2 = Color(0xFF6C6C70),
-    label3 = Color(0xFF8E8E93),
-    sep = Color(0xFFC7C7CC),
-    fieldBorder = Color(0xFFE2E2E7),
-    fill = Color(0x1F767680),
-    fill2 = Color(0xFFE9E9EB),
+    label2 = Color(0x99000000),
+    label3 = Color(0x4D000000),
+    sep = Color(0x1F000000),
+    fieldBorder = Color(0x1F000000),
+    fill = Color(0x1F000000),
+    fill2 = Color(0x1F000000),
     accent = NazlaColors.Accent,
-    accentText = NazlaColors.AccentTextLight,
+    accentText = NazlaColors.Accent,
     onAccent = Color(0xFFFFFFFF),
     green = NazlaColors.Green,
     red = NazlaColors.Red,
     destructive = NazlaColors.Destructive,
-    switchOff = Color(0xFFE9E9EB),
-    glass = Color(0xBDFFFFFF),
-    glassStrong = Color(0xD6FFFFFF),
-    scrim = Color(0x57000000),
+    switchOff = Color(0x3D767680),
+    glass = Color(0x73FFFFFF),
+    glassStrong = Color(0x73FFFFFF),
+    scrim = Color(0x52000000),
     purple = Color(0xFF1C1C1E),
     pink = NazlaColors.Accent
 )
@@ -92,27 +93,45 @@ val DarkPalette = Palette(
     dark = true,
     bg = Color(0xFF000000),
     card = Color(0xFF1C1C1E),
-    cardElev = Color(0xFF2C2C2E),
+    cardElev = Color(0xFF1C1C1E),
     label = Color(0xFFFFFFFF),
-    label2 = Color(0xFFAEAEB2),
-    label3 = Color(0xFF8E8E93),
-    sep = Color(0xFF38383A),
-    fieldBorder = Color(0xFF3A3A3C),
-    fill = Color(0x3D767680),
-    fill2 = Color(0xFF39393D),
+    label2 = Color(0x99FFFFFF),
+    label3 = Color(0x4DFFFFFF),
+    sep = Color(0x1FFFFFFF),
+    fieldBorder = Color(0x1FFFFFFF),
+    fill = Color(0x1FFFFFFF),
+    fill2 = Color(0x1FFFFFFF),
     accent = NazlaColors.Accent,
-    accentText = NazlaColors.AccentTextDark,
+    accentText = NazlaColors.Accent,
     onAccent = Color(0xFFFFFFFF),
     green = NazlaColors.Green,
     red = NazlaColors.Red,
     destructive = NazlaColors.Destructive,
-    switchOff = Color(0xFF39393D),
-    glass = Color(0xA81C1C1E),
-    glassStrong = Color(0xA81C1C1E),
+    switchOff = Color(0x3D767680),
+    glass = Color(0x731C1C1E),
+    glassStrong = Color(0x731C1C1E),
     scrim = Color(0x57000000),
     purple = Color(0xFF2C2C2E),
     pink = NazlaColors.Accent
 )
+
+/** Hue from a title, as نغمة derives it: rolling hash of the characters, mod 360. */
+fun hueFor(title: String): Float {
+    var h = 0
+    for (c in title) h = (h * 31 + c.code) % 360
+    return h.toFloat()
+}
+
+/** نغمة's two-stop cover gradient: HSL(h, 85%, 60%) to HSL(h + 55, 80%, 42%). */
+fun hueGradient(title: String): Brush {
+    val h = hueFor(title)
+    return Brush.linearGradient(
+        listOf(
+            Color.hsl(h, 0.85f, 0.60f),
+            Color.hsl((h + 55f) % 360f, 0.80f, 0.42f)
+        )
+    )
+}
 
 val LocalNazla = staticCompositionLocalOf { LightPalette }
 
@@ -179,27 +198,36 @@ object NazlaType {
     }
 
     val largeTitle: TextStyle
-        @Composable get() = at(34, 41, FontWeight.Normal)
+        @Composable get() = at(34, 41, FontWeight.SemiBold)
     val title1: TextStyle
-        @Composable get() = at(28, 34, FontWeight.Normal)
+        @Composable get() = at(28, 34, FontWeight.SemiBold)
     val title2: TextStyle
-        @Composable get() = at(22, 28, FontWeight.Normal)
+        @Composable get() = at(22, 28, FontWeight.SemiBold)
     val title3: TextStyle
         @Composable get() = at(20, 25, FontWeight.SemiBold)
     val headline: TextStyle
-        @Composable get() = at(17, 22, FontWeight.SemiBold)
+        @Composable get() = at(17, 22, FontWeight.Medium)
     val body: TextStyle
         @Composable get() = at(17, 22, FontWeight.Normal)
     val callout: TextStyle
-        @Composable get() = at(16, 21, FontWeight.Normal)
+        @Composable get() = at(15, 20, FontWeight.Medium)
     val subheadline: TextStyle
-        @Composable get() = at(15, 20, FontWeight.Normal)
+        @Composable get() = at(15, 20, FontWeight.Medium)
     val footnote: TextStyle
         @Composable get() = at(13, 18, FontWeight.Normal)
     val caption1: TextStyle
-        @Composable get() = at(12, 16, FontWeight.SemiBold)
+        @Composable get() = at(13, 18, FontWeight.Normal)
     val caption2: TextStyle
-        @Composable get() = at(11, 13, FontWeight.Normal)
+        @Composable get() = at(11, 13, FontWeight.Medium)
+    /** نغمة's CTA label: 18 sp SemiBold. */
+    val cta: TextStyle
+        @Composable get() = at(18, 23, FontWeight.SemiBold)
+    /** نغمة's row sub-label: 14 sp Regular, drawn muted. */
+    val rowSub: TextStyle
+        @Composable get() = at(14, 19, FontWeight.Normal)
+    /** نغمة's empty-state title: 22 sp Regular. */
+    val emptyTitle: TextStyle
+        @Composable get() = at(22, 28, FontWeight.Normal)
 }
 
 private fun style(size: Int, weight: FontWeight = FontWeight.Normal, leading: Int = size) = TextStyle(

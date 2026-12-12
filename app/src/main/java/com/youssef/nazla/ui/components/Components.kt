@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -65,6 +66,7 @@ import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaFonts
 import com.youssef.nazla.ui.theme.NazlaType
+import com.youssef.nazla.ui.theme.hueGradient
 import com.youssef.nazla.ui.theme.LocalTextStep
 import com.youssef.nazla.ui.theme.TypeSteps
 
@@ -93,10 +95,11 @@ fun PressableBox(
     val pressed by interaction.collectIsPressedAsState()
     val animated by animateFloatAsState(
         targetValue = if (pressed && enabled) scale else 1f,
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 700f),
+        animationSpec = spring(stiffness = 500f, dampingRatio = 0.7f),
         label = "press"
     )
     val tick = pressFeedback(enabled)
+    val veil = LocalNazla.current.label.copy(alpha = 0.12f)
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -104,10 +107,10 @@ fun PressableBox(
                 scaleY = animated
             }
             .then(
-                if (pressedColor != null) {
-                    Modifier.drawBehind { if (pressed && enabled) drawRect(pressedColor) }
-                } else {
-                    Modifier
+                Modifier.drawBehind {
+                    if (pressed && enabled) {
+                        drawRect(pressedColor ?: veil)
+                    }
                 }
             )
             .combinedClickable(
@@ -130,8 +133,8 @@ fun GroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = p.label2,
-        style = NazlaType.footnote.copy(fontWeight = FontWeight.SemiBold),
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 7.dp)
+        style = NazlaType.footnote,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp)
     )
 }
 
@@ -142,7 +145,7 @@ fun GroupFoot(text: String, modifier: Modifier = Modifier) {
         text = text,
         color = p.label2,
         style = NazlaType.footnote,
-        modifier = modifier.padding(start = 18.dp, end = 18.dp, top = 9.dp)
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 9.dp)
     )
 }
 
@@ -151,7 +154,7 @@ fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
     val p = LocalNazla.current
     Column(
         modifier = modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 20.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(p.card),
@@ -160,7 +163,7 @@ fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
 }
 
 @Composable
-fun RowDivider(startIndent: Dp = 14.dp) {
+fun RowDivider(startIndent: Dp = 16.dp) {
     val p = LocalNazla.current
     Row(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.width(startIndent))
@@ -190,8 +193,8 @@ fun InfoRow(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                    .heightIn(min = 54.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -207,12 +210,12 @@ fun InfoRow(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = title, color = p.label, style = NazlaType.body)
+                        Text(text = title, color = p.label, style = NazlaType.headline)
                         if (sub != null) {
                             Text(
                                 text = sub,
                                 color = p.label2,
-                                style = NazlaType.subheadline,
+                                style = NazlaType.rowSub,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
@@ -239,8 +242,8 @@ fun InfoRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .heightIn(min = 54.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -253,12 +256,12 @@ fun InfoRow(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = title, color = p.label, style = NazlaType.body)
+                    Text(text = title, color = p.label, style = NazlaType.headline)
                     if (sub != null) {
                         Text(
                             text = sub,
                             color = p.label2,
-                            style = NazlaType.subheadline,
+                            style = NazlaType.rowSub,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
@@ -295,8 +298,8 @@ fun NazlaSwitch(
     label: String? = null
 ) {
     val p = LocalNazla.current
-    val offset by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.86f, stiffness = 700f), label = "switch")
-    val track by animateColorAsState(if (checked) p.accent else p.switchOff, label = "switchColor")
+    val offset by animateDpAsState(if (checked) 22.dp else 2.dp, spring(dampingRatio = 0.8f, stiffness = 500f), label = "switch")
+    val track by animateColorAsState(if (checked) p.green else p.switchOff, label = "switchColor")
     Box(
         modifier = Modifier
             .size(width = 51.dp, height = 44.dp)
@@ -323,9 +326,10 @@ fun NazlaSwitch(
         ) {
             Box(
                 modifier = Modifier
-                    .padding(2.dp)
+                    .align(Alignment.CenterStart)
                     .offset(x = offset)
                     .size(27.dp)
+                    .shadow(2.dp, CircleShape)
                     .clip(CircleShape)
                     .background(Color.White)
             )
@@ -348,9 +352,9 @@ fun PrimaryButton(
         scale = 0.975f,
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (enabled) p.accentText else p.accentText.copy(alpha = 0.4f))
+            .height(58.dp)
+            .clip(CircleShape)
+            .background(if (enabled) p.accent else p.fill)
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -358,10 +362,19 @@ fun PrimaryButton(
             horizontalArrangement = Arrangement.Center
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = p.onAccent, modifier = Modifier.size(19.dp))
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (enabled) p.onAccent else p.label2,
+                    modifier = Modifier.size(19.dp)
+                )
                 Spacer(Modifier.width(7.dp))
             }
-            Text(text = text, color = p.onAccent, style = NazlaType.headline)
+            Text(
+                text = text,
+                color = if (enabled) p.onAccent else p.label2,
+                style = NazlaType.cta
+            )
         }
     }
 }
@@ -379,7 +392,7 @@ fun SecondaryButton(
         scale = 0.975f,
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CircleShape)
             .background(p.fill)
     ) {
         Row(
@@ -393,7 +406,7 @@ fun SecondaryButton(
                 Icon(icon, contentDescription = null, tint = p.label, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(text = text, color = p.label, style = NazlaType.callout)
+            Text(text = text, color = p.label, style = NazlaType.subheadline)
         }
     }
 }
@@ -413,10 +426,9 @@ fun UrlField(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.card)
-            .border(1.dp, p.fieldBorder, RoundedCornerShape(14.dp))
-            .padding(start = 14.dp, end = 6.dp),
+            .clip(CircleShape)
+            .background(p.fill)
+            .padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.weight(1f)) {
@@ -488,7 +500,8 @@ fun Badge(text: String, live: Boolean = false, modifier: Modifier = Modifier) {
 fun Thumb(
     url: String?,
     size: Dp = 44.dp,
-    radius: Dp = 10.dp,
+    radius: Dp = 14.dp,
+    title: String = "",
     modifier: Modifier = Modifier,
     overlay: (@Composable BoxScope.() -> Unit)? = null
 ) {
@@ -497,7 +510,7 @@ fun Thumb(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(radius))
-            .background(Brush.linearGradient(listOf(p.purple, p.pink)))
+            .background(hueGradient(title))
     ) {
         if (!url.isNullOrEmpty()) {
             AsyncImage(
@@ -523,14 +536,14 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
         Text(
             text = title,
             color = p.label,
-            style = NazlaType.title1,
+            style = NazlaType.emptyTitle,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = body,
             color = p.label2,
-            style = NazlaType.body,
+            style = NazlaType.subheadline,
             textAlign = TextAlign.Center
         )
     }
@@ -590,7 +603,7 @@ fun CircleIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
             .clip(CircleShape)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = label, tint = p.label, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = label, tint = p.label, modifier = Modifier.size(24.dp))
         }
     }
 }

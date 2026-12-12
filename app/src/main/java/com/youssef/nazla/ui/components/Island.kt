@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -77,7 +78,8 @@ fun DynamicIsland(
     val expanded = state == IslandState.Fetching || state == IslandState.Saving || state == IslandState.Error
     val targetWidth = if (expanded) minOf(371.dp, maxWidth - 32.dp) else 118.dp
     val targetHeight = if (expanded) ExpandedHeight else CompactHeight
-    val targetRadius = if (expanded) ExpandedRadius else CompactHeight / 2
+    // نغمة's card radius, applied to the pill as you asked.
+    val targetRadius = 22.dp
 
     val width by animateDpAsState(
         targetValue = targetWidth,
@@ -98,6 +100,7 @@ fun DynamicIsland(
     Box(
         modifier = modifier
             .widthIn(max = maxWidth - 32.dp)
+            .shadow(10.dp, RoundedCornerShape(radius))
             .clip(RoundedCornerShape(radius))
             .background(Color.Black)
             .size(width = width, height = height)

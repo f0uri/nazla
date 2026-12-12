@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,7 @@ fun FloatingTabBar(
     // The capsule grows with the reader's text step so the labels never clip.
     val ratio = TypeSteps.ratio(LocalTextStep.current)
     val barHeight = 56.dp * ratio.coerceIn(1f, 1.7f)
-    val iconSize = 23.dp * ratio.coerceIn(1f, 1.35f)
+    val iconSize = 24.dp * ratio.coerceIn(1f, 1.35f)
     val showLabels = ratio < 1.7f
     val shape = RoundedCornerShape(999.dp)
     val icons: List<ImageVector> = listOf(Icons.Rounded.Home, Icons.Rounded.History, Icons.Rounded.Settings)
@@ -61,9 +62,9 @@ fun FloatingTabBar(
         modifier = modifier
             .fillMaxWidth()
             .height(barHeight)
+            .shadow(10.dp, shape)
             .clip(shape)
-            .background(p.glassStrong)
-            .border(0.5.dp, p.sep, shape)
+            .background(p.card.copy(alpha = 0.45f))
             .padding(5.dp)
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -80,7 +81,7 @@ fun FloatingTabBar(
                     .width(cell)
                     .fillMaxHeight()
                     .clip(shape)
-                    .background(p.fill)
+                    .background(p.label.copy(alpha = 0.12f))
             )
             Row(modifier = Modifier.fillMaxSize()) {
                 NazlaTab.entries.forEach { tab ->
@@ -101,13 +102,13 @@ fun FloatingTabBar(
                             Icon(
                                 icons[tab.index],
                                 contentDescription = null,
-                                tint = if (selected) p.accent else p.label2,
+                                tint = if (selected) p.accent else p.label.copy(alpha = 0.6f),
                                 modifier = Modifier.size(iconSize)
                             )
                             if (showLabels) {
                                 Text(
                                     text = labels[tab.index],
-                                    color = if (selected) p.accent else p.label2,
+                                    color = if (selected) p.accent else p.label.copy(alpha = 0.6f),
                                     style = NazlaType.caption2,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

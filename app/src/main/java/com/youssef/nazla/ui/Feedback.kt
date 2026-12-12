@@ -36,7 +36,7 @@ object Feedback {
         synchronized(lock) {
             if (pool != null) return
             val attributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val created = SoundPool.Builder()

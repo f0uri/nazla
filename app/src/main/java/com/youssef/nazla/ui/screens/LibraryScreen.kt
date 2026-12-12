@@ -11,8 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -63,34 +67,24 @@ fun LibraryScreen(vm: NazlaViewModel) {
         }
         if (thisWeek.isNotEmpty()) {
             item { GroupLabel(text = x.sectionThisWeek) }
-            item {
-                GroupCard {
-                    thisWeek.forEachIndexed { index, item ->
-                        if (index > 0) RowDivider(startIndent = 14.dp)
-                        LibraryRow(
-                            item = item,
-                            english = s.english,
-                            onPlay = { vm.play(item) },
-                            onMore = { vm.openSheet(item) }
-                        )
-                    }
-                }
+            items(thisWeek) { item ->
+                LibraryRow(
+                    item = item,
+                    english = s.english,
+                    onPlay = { vm.play(item) },
+                    onMore = { vm.openSheet(item) }
+                )
             }
         }
         if (older.isNotEmpty()) {
             item { GroupLabel(text = x.sectionOlder) }
-            item {
-                GroupCard {
-                    older.forEachIndexed { index, item ->
-                        if (index > 0) RowDivider(startIndent = 14.dp)
-                        LibraryRow(
-                            item = item,
-                            english = s.english,
-                            onPlay = { vm.play(item) },
-                            onMore = { vm.openSheet(item) }
-                        )
-                    }
-                }
+            items(older) { item ->
+                LibraryRow(
+                    item = item,
+                    english = s.english,
+                    onPlay = { vm.play(item) },
+                    onMore = { vm.openSheet(item) }
+                )
             }
         }
         if (downloads.isNotEmpty()) {
@@ -124,21 +118,23 @@ private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit,
         onClick = onPlay,
         onLongClick = onMore,
         scale = 1f,
-        pressedColor = p.fill,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(p.card)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title.ifEmpty { item.code },
                     color = p.label,
-                    style = NazlaType.body,
+                    style = NazlaType.headline,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -148,7 +144,7 @@ private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit,
                         formatDate(item.savedAt, english).takeIf { it.isNotEmpty() }
                     ).joinToString(" · "),
                     color = p.label2,
-                    style = NazlaType.subheadline,
+                    style = NazlaType.rowSub,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -169,7 +165,7 @@ private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit,
                 )
             }
             Spacer(Modifier.width(10.dp))
-            Thumb(url = item.thumbnail, size = 44.dp, radius = 10.dp)
+            Thumb(url = item.thumbnail, size = 56.dp, radius = 14.dp, title = item.title)
         }
     }
 }
