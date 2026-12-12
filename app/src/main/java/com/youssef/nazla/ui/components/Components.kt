@@ -353,6 +353,7 @@ fun PrimaryButton(
         modifier = modifier
             .fillMaxWidth()
             .height(58.dp)
+            .shadow(10.dp, CircleShape)
             .clip(CircleShape)
             .background(if (enabled) p.accent else p.fill)
     ) {
@@ -426,8 +427,9 @@ fun UrlField(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
+            .shadow(10.dp, CircleShape)
             .clip(CircleShape)
-            .background(p.fill)
+            .background(p.card.copy(alpha = 0.45f))
             .padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
