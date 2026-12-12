@@ -64,8 +64,27 @@ jobs:
           NAZLA_STORE_PASSWORD: ${{ secrets.NAZLA_STORE_PASSWORD }}
           NAZLA_KEY_ALIAS: ${{ secrets.NAZLA_KEY_ALIAS }}
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: gradle-build-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
+          restore-keys: gradle-build-${{ runner.os }}-
+
+      # The unit-test runtime pulls Robolectric's large jars; Maven rate-limits cold
+      # runners, so a 429 is retried rather than failing the build.
       - name: Lint
-        run: gradle :app:lintDebug --no-daemon --stacktrace
+        run: |
+          for attempt in 1 2 3; do
+            if gradle :app:lintDebug --no-daemon --stacktrace; then
+              echo "lint passed on attempt $attempt"
+              exit 0
+            fi
+            echo "attempt $attempt failed, retrying in 30s"
+            sleep 30
+          done
+          echo "::error::lint did not pass after three attempts"
+          exit 1
 
       - name: Check dependency metadata
         run: |
