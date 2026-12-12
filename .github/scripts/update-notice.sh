@@ -8,8 +8,14 @@ mkdir -p "$OUT"
 say() { echo "$@" | tee -a "$OUT/log.txt"; }
 
 say "--- emulator network ---"
+adb shell ping -c 1 8.8.8.8 2>&1 | tail -2 | tee -a "$OUT/log.txt"
+adb root > /dev/null 2>&1
+sleep 3
+adb shell settings put global private_dns_mode off > /dev/null 2>&1
+adb shell setprop net.dns1 8.8.8.8 > /dev/null 2>&1
+adb shell setprop net.dns2 8.8.4.4 > /dev/null 2>&1
+sleep 3
 adb shell ping -c 2 api.github.com 2>&1 | tail -3 | tee -a "$OUT/log.txt"
-adb shell 'toybox wget -q -O - https://api.github.com/repos/f0uri/nazla/releases/latest 2>&1 | head -c 400' 2>&1 | tee -a "$OUT/log.txt"
 say ""
 
 adb uninstall "$PKG" > /dev/null 2>&1
