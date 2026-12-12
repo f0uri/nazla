@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.youssef.nazla.data.DownloadItem
 import com.youssef.nazla.ui.components.DynamicIsland
 import com.youssef.nazla.ui.components.FloatingTabBar
+import com.youssef.nazla.ui.components.FloatingUpdateNotice
 import com.youssef.nazla.ui.components.InlineTitle
 import com.youssef.nazla.ui.components.IslandState
 import com.youssef.nazla.ui.components.MiniPlayer
@@ -55,6 +56,7 @@ import com.youssef.nazla.ui.screens.LibraryScreen
 import com.youssef.nazla.ui.screens.PlayerScreen
 import com.youssef.nazla.ui.screens.SettingsScreen
 import com.youssef.nazla.ui.theme.LocalNazla
+import com.youssef.nazla.update.UpdateState
 import com.youssef.nazla.ui.theme.LocalTextStep
 import com.youssef.nazla.ui.theme.TypeSteps
 import kotlinx.coroutines.delay
@@ -87,6 +89,7 @@ fun NazlaRoot(
     val qualityPicker by vm.qualityPicker.collectAsState()
     val textPicker by vm.textPicker.collectAsState()
     val textStep by vm.settings.textStep.collectAsState()
+    val update by vm.update.collectAsState()
     val quality by vm.settings.quality.collectAsState()
     val toast by vm.toast.collectAsState()
     var tab by remember { mutableStateOf(initialTab) }
@@ -208,6 +211,21 @@ fun NazlaRoot(
                     .navigationBarsPadding()
                     .padding(bottom = 14.dp, start = 16.dp, end = 16.dp)
             ) {
+                val notice = when (val u = update) {
+                    is UpdateState.Available -> s.settingsAvailable.format(u.info.versionName) to
+                        (s.noticeDownload to { vm.downloadUpdate(u.info) })
+                    is UpdateState.Ready -> s.settingsUpdateReady.format(u.info.versionName) to
+                        (s.noticeInstall to { vm.installUpdate(u.file) })
+                    else -> null
+                }
+                if (notice != null) {
+                    FloatingUpdateNotice(
+                        text = notice.first,
+                        action = notice.second.first,
+                        onAction = notice.second.second
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 val current = playback
                 if (current != null && !playerOpen) {
                     MiniPlayer(

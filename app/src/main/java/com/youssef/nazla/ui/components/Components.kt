@@ -622,3 +622,45 @@ fun InlineTitle(text: String, modifier: Modifier = Modifier) {
         )
     }
 }
+
+/** Floating update notice: نغمة's card radius and shadow, its green at the 12% fill. */
+@Composable
+fun FloatingUpdateNotice(
+    text: String,
+    action: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalNazla.current
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(10.dp, shape)
+            .clip(shape)
+            .background(p.card.copy(alpha = 0.45f))
+            .background(p.green.copy(alpha = 0.12f))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            color = p.label,
+            style = NazlaType.headline,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(12.dp))
+        PressableBox(
+            onClick = onAction,
+            scale = 0.95f,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(p.label.copy(alpha = 0.12f))
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Text(text = action, color = p.accentText, style = NazlaType.subheadline)
+        }
+    }
+}

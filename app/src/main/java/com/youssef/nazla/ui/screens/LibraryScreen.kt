@@ -2,6 +2,7 @@ package com.youssef.nazla.ui.screens
 
 import android.os.StatFs
 import android.os.Environment
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,11 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -72,7 +78,8 @@ fun LibraryScreen(vm: NazlaViewModel) {
                     item = item,
                     english = s.english,
                     onPlay = { vm.play(item) },
-                    onMore = { vm.openSheet(item) }
+                    onMore = { vm.openSheet(item) },
+                    onDelete = { vm.deleteItem(item) }
                 )
             }
         }
@@ -83,7 +90,8 @@ fun LibraryScreen(vm: NazlaViewModel) {
                     item = item,
                     english = s.english,
                     onPlay = { vm.play(item) },
-                    onMore = { vm.openSheet(item) }
+                    onMore = { vm.openSheet(item) },
+                    onDelete = { vm.deleteItem(item) }
                 )
             }
         }
@@ -111,7 +119,13 @@ private fun totalText(): String = runCatching {
 }.getOrDefault("")
 
 @Composable
-private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit, onMore: () -> Unit) {
+private fun LibraryRow(
+    item: DownloadItem,
+    english: Boolean,
+    onPlay: () -> Unit,
+    onMore: () -> Unit,
+    onDelete: () -> Unit
+) {
     val p = LocalNazla.current
     val stacked = TypeSteps.ratio(LocalTextStep.current) >= 1.6f
     PressableBox(
@@ -166,6 +180,24 @@ private fun LibraryRow(item: DownloadItem, english: Boolean, onPlay: () -> Unit,
             }
             Spacer(Modifier.width(10.dp))
             Thumb(url = item.thumbnail, size = 56.dp, radius = 14.dp, title = item.title)
+            Spacer(Modifier.width(6.dp))
+            PressableBox(
+                onClick = onDelete,
+                scale = 0.92f,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(p.label.copy(alpha = 0.12f))
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = p.label,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
         }
     }
 }

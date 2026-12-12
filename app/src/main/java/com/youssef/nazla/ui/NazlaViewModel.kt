@@ -386,6 +386,12 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         _sheetItem.value = null
     }
 
+    /** The X on a history row deletes that record outright. */
+    fun deleteItem(item: DownloadItem) {
+        history.remove(item.uri)
+        _toast.value = "DELETED"
+    }
+
     fun askDelete(item: DownloadItem) {
         _sheetItem.value = null
         _confirm.value = Confirm.Delete(item)
