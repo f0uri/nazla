@@ -74,7 +74,7 @@ class ReelResolver {
     private fun parseEmbed(code: String, page: String, html: String): Reel? {
         // The JSON sits inside a script as an escaped string: dropping the backslashes
         // turns both \/ and \" back into a plain URL and plain JSON.
-        val flat = html.replace("\\", "")
+        val flat = unescapeJson(html)
         val video = Regex("\"video_url\":\"(https?://[^\"]+)\"").find(flat)?.groupValues?.get(1)
             ?: return null
         val thumb = Regex("\"display_url\":\"(https?://[^\"]+)\"").find(flat)?.groupValues?.get(1) ?: ""
@@ -89,6 +89,23 @@ class ReelResolver {
             thumbnail = thumb,
             videos = listOf(VideoVariant(type = 101, url = video, height = height))
         )
+    }
+
+    /**
+     * The embed JSON sits inside a script as an escaped string, sometimes twice over.
+     * Decoding the escapes instead of deleting backslashes keeps `&` intact: the
+     * serialised form writes it as \u0026, and deleting the backslash would leave a
+     * broken "u0026" inside the video URL.
+     */
+    private fun unescapeJson(raw: String): String {
+        var out = raw
+        repeat(3) {
+            out = out
+                .replace("\\u0026", "&")
+                .replace("\\/", "/")
+                .replace("\\\"", "\"")
+        }
+        return out
     }
 
     private fun get(url: String, userAgent: String, extra: Map<String, String> = emptyMap()): String {
