@@ -1,7 +1,11 @@
 package com.youssef.nazla.data
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -17,7 +21,9 @@ class MediaResolver {
         YOUTUBE, INSTAGRAM, TIKTOK, X, FACEBOOK, SNAPCHAT, PINTEREST, TWITCH, THREADS, VIMEO, NONE
     }
 
-    private enum class Service { SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX }
+    private enum class Service {
+        SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED
+    }
 
     fun platform(link: String): Platform {
         val url = link.trim()
@@ -61,7 +67,7 @@ class MediaResolver {
 
     private fun chain(target: Platform): List<Service> = when (target) {
         Platform.YOUTUBE -> listOf(Service.GENDOWNLOAD)
-        Platform.INSTAGRAM -> listOf(Service.SAVEANYTHING, Service.STUDIO, Service.QUICKSAVE)
+        Platform.INSTAGRAM -> listOf(Service.SAVEANYTHING, Service.STUDIO, Service.QUICKSAVE, Service.EMBED)
         Platform.TIKTOK -> listOf(Service.TIKWM, Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.X -> listOf(Service.FX, Service.LISTNR_BFF, Service.GENDOWNLOAD, Service.QUICKSAVE)
         Platform.FACEBOOK -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
@@ -76,19 +82,68 @@ class MediaResolver {
     suspend fun resolve(rawLink: String): Reel = withContext(Dispatchers.IO) {
         val target = platform(rawLink)
         val page = canonical(rawLink) ?: throw ReelResolver.Failure.NotFound()
-        for (service in chain(target)) {
-            val found = runCatching { ask(service, page, target) }.getOrNull() ?: continue
-            val key = page.trimEnd('/').substringAfterLast('/')
-            return@withContext Reel(
-                code = key,
-                pageUrl = page,
-                title = found.title.ifEmpty { key }.take(120),
-                author = found.author,
-                thumbnail = found.thumbnail,
-                videos = listOf(VideoVariant(type = 101, url = found.url, height = found.height))
-            )
+        val order = chain(target)
+
+        // yt-dlp is local and needs no service, so it goes first wherever it applies.
+        // Instagram keeps the services first: those are the ones proven on restricted reels.
+        if (target != Platform.INSTAGRAM && YtDlp.available()) {
+            val direct = runCatching { YtDlp.resolve(page) }.getOrNull()
+            if (direct != null && Http.downloads(direct)) {
+                val key = page.trimEnd('/').substringAfterLast('/')
+                return@withContext Reel(
+                    code = key,
+                    pageUrl = page,
+                    title = key,
+                    author = "",
+                    thumbnail = "",
+                    videos = listOf(VideoVariant(type = 101, url = direct, height = 0))
+                )
+            }
         }
-        throw ReelResolver.Failure.Network()
+
+        // The two fastest candidates run together and the first real answer wins; the
+        // loser is cancelled. Nothing waits on the slowest link in the chain.
+        val raced = if (order.size >= 2) race(order[0], order[1], page, target) else null
+        val found = raced ?: run {
+            var hit: Found? = null
+            for (service in order) {
+                hit = runCatching { ask(service, page, target) }.getOrNull()
+                if (hit != null) break
+            }
+            hit
+        } ?: throw ReelResolver.Failure.Network()
+
+        val key = page.trimEnd('/').substringAfterLast('/')
+        Reel(
+            code = key,
+            pageUrl = page,
+            title = found.title.ifEmpty { key }.take(120),
+            author = found.author,
+            thumbnail = found.thumbnail,
+            videos = listOf(VideoVariant(type = 101, url = found.url, height = found.height))
+        )
+    }
+
+    private suspend fun race(a: Service, b: Service, page: String, target: Platform): Found? =
+        coroutineScope {
+            val winner = CompletableDeferred<Found>()
+            val jobs = listOf(a, b).map { service ->
+                launch {
+                    val found = runCatching { ask(service, page, target) }.getOrNull()
+                    if (found != null && winner.isActive) winner.complete(found)
+                }
+            }
+            val result = withTimeoutOrNull(RACE_BUDGET_MS) { winner.await() }
+            jobs.forEach { it.cancel() }
+            result
+        }
+
+    private companion object {
+        /** How long the race may run before the rest of the chain takes over. */
+        const val RACE_BUDGET_MS = 9000L
+        const val MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/126.0.0.0 Mobile Safari/537.36"
     }
 
     private class Found(
@@ -107,6 +162,7 @@ class MediaResolver {
         Service.GENDOWNLOAD -> gendownload(page)
         Service.TIKWM -> tikwm(page)
         Service.FX -> fxtwitter(page)
+        Service.EMBED -> embed(page)
     }
 
     private fun platformName(target: Platform): String = when (target) {
@@ -126,7 +182,7 @@ class MediaResolver {
             body,
             "application/json",
             mapOf("Origin" to "https://saveanything.app", "Referer" to "https://saveanything.app/"),
-            timeoutMs = 15000
+            timeoutMs = 6000
         ) ?: return null
         val json = JSONObject(res)
         if (json.optString("status") != "ok") return null
@@ -153,7 +209,7 @@ class MediaResolver {
             body,
             "application/json",
             emptyMap(),
-            timeoutMs = 20000
+            timeoutMs = 8000
         ) ?: return null
         val json = JSONObject(res)
         val url = json.optString("url")
@@ -169,7 +225,7 @@ class MediaResolver {
             body,
             "application/json",
             emptyMap(),
-            timeoutMs = 20000
+            timeoutMs = 8000
         ) ?: return null
         val json = JSONObject(res)
         if (!json.optBoolean("success", false)) return null
@@ -186,7 +242,7 @@ class MediaResolver {
             body,
             "application/json",
             mapOf("Origin" to "https://quicksave.my", "Referer" to "https://quicksave.my/"),
-            timeoutMs = 15000
+            timeoutMs = 12000
         ) ?: return null
         val json = JSONObject(res)
         val formats = json.optJSONArray("formats") ?: return null
@@ -208,7 +264,7 @@ class MediaResolver {
             body,
             "application/json",
             emptyMap(),
-            timeoutMs = 25000
+            timeoutMs = 20000
         ) ?: return null
         val json = JSONObject(res)
         val formats = json.optJSONArray("formats") ?: return null
@@ -241,6 +297,34 @@ class MediaResolver {
             author = data.optJSONObject("author")?.optString("unique_id")?.let { "@$it" } ?: "",
             thumbnail = data.optString("origin_cover").ifEmpty { data.optString("cover") }
         )
+    }
+
+    /**
+     * The reel's own embed page. It cannot see restricted reels and it is slow, so it is
+     * a late fallback rather than the opening move, and its cap is short.
+     */
+    private fun embed(page: String): Found? {
+        val code = instagramCode(page) ?: return null
+        val html = Http.text(
+            "https://www.instagram.com/reel/$code/embed/captioned/",
+            timeoutMs = 6000,
+            userAgent = MOBILE_UA
+        ) ?: return null
+        val flat = unescapeJson(html)
+        val url = Regex("\"video_url\":\"(https?://[^\"]+)\"").find(flat)?.groupValues?.get(1)
+            ?: return null
+        if (!Http.downloads(url)) return null
+        val thumb = Regex("\"display_url\":\"(https?://[^\"]+)\"").find(flat)?.groupValues?.get(1) ?: ""
+        return Found(url, thumbnail = thumb)
+    }
+
+    /** The embed JSON arrives escaped, sometimes twice over; decode, never strip. */
+    private fun unescapeJson(raw: String): String {
+        var out = raw
+        repeat(8) {
+            out = out.replace("\\u0026", "&").replace("\\/", "/").replace("\\\"", "\"")
+        }
+        return out
     }
 
     private fun fxtwitter(page: String): Found? {
@@ -284,13 +368,13 @@ internal object Http {
         "Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/126.0.0.0 Mobile Safari/537.36"
 
-    fun text(url: String, timeoutMs: Int): String? = runCatching {
+    fun text(url: String, timeoutMs: Int, userAgent: String = UA): String? = runCatching {
         val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "GET"
             instanceFollowRedirects = true
             connectTimeout = 10000
             readTimeout = timeoutMs
-            setRequestProperty("User-Agent", UA)
+            setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Accept", "application/json,text/html")
         }
         try {

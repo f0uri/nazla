@@ -20,8 +20,8 @@ android {
         applicationId = "com.youssef.nazla"
         minSdk = 26
         targetSdk = 36
-        versionCode = 30
-        versionName = "1.6.18"
+        versionCode = 31
+        versionName = "1.6.19"
         // The update check talks to the GitHub release API. The property exists so a
         // test build can point at a local endpoint when the machine has no network.
         val updateUrl = (project.findProperty("updateUrl") as String?)
@@ -139,6 +139,9 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.exoplayer)
     implementation(libs.media3ui)
+    // yt-dlp with its own Python runtime: a local resolver that needs no service.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.17.2")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.17.2")
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 

@@ -137,7 +137,8 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
         when (val current = stage) {
             // The field carries the hint itself; the line under the button was a duplicate.
             is NazlaViewModel.Stage.Idle -> Unit
-            is NazlaViewModel.Stage.Resolving -> Unit
+            // The fetching state shows at once, so the screen never looks frozen.
+            is NazlaViewModel.Stage.Resolving -> item { StatusResolving() }
             is NazlaViewModel.Stage.Ready -> item {
                 StatusReady(current, vm = vm, onSave = vm::download)
             }

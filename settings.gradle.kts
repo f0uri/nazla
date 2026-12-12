@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // youtubedl-android ships through JitPack.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 
