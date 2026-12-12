@@ -172,14 +172,16 @@ fun NazlaRoot(
                         IslandState.Idle -> s.islandIdle
                     },
                     sub = when (val current = stage) {
-                        is NazlaViewModel.Stage.Saving -> listOfNotNull(
-                            "${current.percent}%",
-                            if (current.total > 0) {
-                                "${formatBytes(current.written)} / ${formatBytes(current.total)}"
-                            } else {
-                                null
-                            }
-                        ).joinToString(" · ")
+                        is NazlaViewModel.Stage.Saving -> ltr(
+                            listOfNotNull(
+                                "${current.percent}%",
+                                if (current.total > 0) {
+                                    "${formatBytes(current.written)} / ${formatBytes(current.total)}"
+                                } else {
+                                    null
+                                }
+                            ).joinToString(" · ")
+                        )
                         is NazlaViewModel.Stage.Resolving -> s.islandFetchingSub
                         is NazlaViewModel.Stage.Failed -> errorLine(current.key, s, x)
                         else -> ""
@@ -201,7 +203,7 @@ fun NazlaRoot(
                     MiniPlayer(
                         title = current.item.title.ifEmpty { current.item.code },
                         sub = if (current.durationMs > 0) {
-                            "${formatDuration(current.positionMs)} · ${formatDuration(current.durationMs)}"
+                            ltr("${formatDuration(current.positionMs)} · ${formatDuration(current.durationMs)}")
                         } else {
                             s.miniStopped
                         },
