@@ -92,7 +92,7 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
             is NazlaViewModel.Stage.Idle -> item {
                 GroupFoot(text = s.homeHint, modifier = Modifier.padding(top = 14.dp))
             }
-            is NazlaViewModel.Stage.Resolving -> item { StatusResolving() }
+            is NazlaViewModel.Stage.Resolving -> Unit
             is NazlaViewModel.Stage.Ready -> item {
                 StatusReady(current, onPreview = vm::preview, onSave = vm::download)
             }

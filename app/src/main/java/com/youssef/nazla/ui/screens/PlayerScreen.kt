@@ -149,11 +149,6 @@ fun PlayerScreen(vm: NazlaViewModel) {
                     ).joinToString(" · "),
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.width(10.dp))
-                GlassButton(
-                    icon = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                    label = if (muted) s.playerUnmute else s.playerMute
-                ) { vm.toggleMute() }
             }
 
             Spacer(Modifier.weight(1f))

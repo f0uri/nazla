@@ -149,7 +149,8 @@ val NazlaFonts = FontFamily(
  */
 object TypeSteps {
     const val COUNT = 12
-    const val DEFAULT = 3
+    /** The app's baseline is the smallest step of the ladder. */
+    const val DEFAULT = 0
 
     val namesAr = listOf(
         "صغير جدًا", "صغير", "متوسط", "افتراضي", "كبير", "كبير جدًا",
@@ -193,8 +194,12 @@ object NazlaType {
     private fun at(baseSize: Int, baseLeading: Int, weight: FontWeight): TextStyle {
         val step = LocalTextStep.current
         val size = TypeSteps.sizeAt(baseSize, step)
-        val leading = (baseLeading * size / baseSize.toFloat()).roundToInt()
-        return style(size, weight, leading)
+        // نغمة sets no lineHeight on Arabic text; the font's own metrics are used.
+        return TextStyle(
+            fontFamily = NazlaFonts,
+            fontSize = size.sp,
+            fontWeight = weight
+        )
     }
 
     val largeTitle: TextStyle
