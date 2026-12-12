@@ -84,23 +84,6 @@ class MediaResolver {
         val page = canonical(rawLink) ?: throw ReelResolver.Failure.NotFound()
         val order = chain(target)
 
-        // yt-dlp is local and needs no service, so it goes first wherever it applies.
-        // Instagram keeps the services first: those are the ones proven on restricted reels.
-        if (target != Platform.INSTAGRAM && YtDlp.available()) {
-            val direct = runCatching { YtDlp.resolve(page) }.getOrNull()
-            if (direct != null && Http.downloads(direct)) {
-                val key = page.trimEnd('/').substringAfterLast('/')
-                return@withContext Reel(
-                    code = key,
-                    pageUrl = page,
-                    title = key,
-                    author = "",
-                    thumbnail = "",
-                    videos = listOf(VideoVariant(type = 101, url = direct, height = 0))
-                )
-            }
-        }
-
         // The two fastest candidates run together and the first real answer wins; the
         // loser is cancelled. Nothing waits on the slowest link in the chain.
         val raced = if (order.size >= 2) race(order[0], order[1], page, target) else null

@@ -613,8 +613,6 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
      */
     init {
         checkQuietly()
-        // yt-dlp unpacks its Python runtime on first launch: off the main thread, silent.
-        viewModelScope.launch { com.youssef.nazla.data.YtDlp.init(getApplication()) }
     }
 
 }

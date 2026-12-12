@@ -144,9 +144,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.exoplayer)
     implementation(libs.media3ui)
-    // yt-dlp with its own Python runtime: a local resolver that needs no service.
-    implementation("io.github.junkfood02.youtubedl-android:library:0.17.2")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.17.2")
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
