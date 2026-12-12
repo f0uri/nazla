@@ -30,6 +30,10 @@ import java.io.File
 
 class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
+    init {
+        checkQuietly()
+    }
+
     val settings = Settings(application)
     private val history = HistoryStore(application)
     private val resolver = ReelResolver()
@@ -175,6 +179,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setLink(value: String) {
+        if (_playback.value?.streaming == true) stopPlayback()
         _link.value = value
         val current = _stage.value
         if (current is Stage.Failed || current is Stage.Saved) _stage.value = Stage.Idle
@@ -225,8 +230,8 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                     _stage.value = Stage.Failed("NO_VIDEO")
                 } else {
                     _stage.value = Stage.Ready(reel, variant)
-                    // A fetched reel lands the user in the player, playing.
-                    preview()
+                    // The preview card hosts the player, so the fetch starts playback there.
+                    playInline()
                 }
             } catch (e: ReelResolver.Failure) {
                 _stage.value = Stage.Failed(e.code)
@@ -257,6 +262,28 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         player.volume = if (_muted.value) 0f else 1f
         _playback.value = Playback(item, streaming = true, playing = true, buffering = true, positionMs = 0L, durationMs = 0L)
         _playerOpen.value = true
+    }
+
+    /** Starts the resolved stream inside the preview card, without opening the full-screen player. */
+    fun playInline() {
+        val current = _stage.value
+        if (current !is Stage.Ready) return
+        _playerError.value = null
+        val item = DownloadItem(
+            code = current.reel.code,
+            title = current.reel.title,
+            author = current.reel.author,
+            path = "",
+            uri = current.variant.url,
+            sizeBytes = 0L,
+            savedAt = System.currentTimeMillis(),
+            thumbnail = current.reel.thumbnail
+        )
+        player.setMediaItem(MediaItem.fromUri(item.uri))
+        player.prepare()
+        player.playWhenReady = true
+        player.volume = if (_muted.value) 0f else 1f
+        _playback.value = Playback(item, streaming = true, playing = true, buffering = true, positionMs = 0L, durationMs = 0L)
     }
 
     fun play(item: DownloadItem) {
@@ -496,6 +523,18 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                 } ?: throw IllegalStateException("no source")
             }.isSuccess
             _toast.value = if (ok) "COPIED" else "COPY_FAILED"
+        }
+    }
+
+    /** Runs on every app open: quiet when there is nothing new. */
+    fun checkQuietly() {
+        viewModelScope.launch {
+            runCatching { updateChecker.check() }.onSuccess { info ->
+                if (info != null) {
+                    _update.value = UpdateState.Available(info)
+                    runCatching { updateChecker.notifyOnce(info) }
+                }
+            }
         }
     }
 

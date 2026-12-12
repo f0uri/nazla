@@ -20,8 +20,8 @@ android {
         applicationId = "com.youssef.nazla"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.6.6"
+        versionCode = 19
+        versionName = "1.6.7"
         resourceConfigurations += listOf("ar", "en")
     }
 

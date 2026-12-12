@@ -95,28 +95,9 @@ fun LibraryScreen(vm: NazlaViewModel) {
                 )
             }
         }
-        if (downloads.isNotEmpty()) {
-            item {
-                val used = formatBytes(downloads.sumOf { it.sizeBytes })
-                val total = totalText()
-                GroupFoot(
-                    text = if (total.isEmpty()) {
-                        x.storageUsed.format(ltr(used))
-                    } else {
-                        x.storage.format(ltr(used), ltr(total))
-                    },
-                    modifier = Modifier.padding(top = 9.dp)
-                )
-            }
-        }
     }
 }
 
-private fun totalText(): String = runCatching {
-    val dir = Environment.getDataDirectory() ?: return ""
-    val stat = StatFs(dir.absolutePath)
-    formatBytes(stat.blockCountLong * stat.blockSizeLong)
-}.getOrDefault("")
 
 @Composable
 private fun LibraryRow(

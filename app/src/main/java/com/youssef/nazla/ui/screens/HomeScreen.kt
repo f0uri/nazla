@@ -3,6 +3,21 @@ package com.youssef.nazla.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.runtime.DisposableEffect
+import com.youssef.nazla.update.UpdateState
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +37,11 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import com.youssef.nazla.ui.formatDuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,10 +81,27 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
     val downloads by vm.downloads.collectAsState()
     val recent = downloads.take(3)
 
+    val updateState by vm.update.collectAsState()
+    // Leaving the screen stops the inline player and frees it.
+    DisposableEffect(Unit) {
+        onDispose { vm.stopPlayback() }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 120.dp)
     ) {
+        if (updateState is UpdateState.Available || updateState is UpdateState.Downloading || updateState is UpdateState.Ready) {
+            item {
+                UpdateCard(state = updateState, onInstall = {
+                    when (val u = updateState) {
+                        is UpdateState.Available -> vm.downloadUpdate(u.info)
+                        is UpdateState.Ready -> vm.installUpdate(u.file)
+                        else -> Unit
+                    }
+                })
+            }
+        }
         item {
             ScreenTitle(title = s.appName, sub = s.navHomeSub)
             Spacer(Modifier.height(16.dp))
@@ -94,7 +131,7 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
             is NazlaViewModel.Stage.Idle -> Unit
             is NazlaViewModel.Stage.Resolving -> Unit
             is NazlaViewModel.Stage.Ready -> item {
-                StatusReady(current, onPreview = vm::preview, onSave = vm::download)
+                StatusReady(current, vm = vm, onSave = vm::download)
             }
             is NazlaViewModel.Stage.Saving -> item { StatusSaving(current, onCancel = vm::cancel) }
             is NazlaViewModel.Stage.Saved -> item {
@@ -159,52 +196,165 @@ private fun StatusResolving() {
 }
 
 @Composable
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun StatusReady(
     ready: NazlaViewModel.Stage.Ready,
-    onPreview: () -> Unit,
+    vm: NazlaViewModel,
     onSave: () -> Unit
 ) {
     val s = LocalStrings.current
     val p = LocalNazla.current
+    val playback by vm.playback.collectAsState()
+    val muted by vm.muted.collectAsState()
     GroupCard(modifier = Modifier.padding(top = 16.dp)) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Thumb(url = ready.reel.thumbnail, size = 44.dp, radius = 10.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = ready.reel.title.ifEmpty { ready.reel.code },
-                        color = p.label,
-                        style = NazlaType.body,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(9f / 16f)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.Black)
+            ) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { context ->
+                        androidx.media3.ui.PlayerView(context).apply {
+                            useController = false
+                            player = vm.player
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { vm.togglePlayPause() }
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PlayerIconButton(
+                        icon = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        label = if (muted) s.playerUnmute else s.playerMute,
+                        onClick = vm::toggleMute
                     )
-                    Text(
-                        text = listOfNotNull(
-                            ready.reel.author.takeIf { it.isNotEmpty() },
-                            ready.variant.qualityLabel
-                        ).joinToString(" · "),
-                        color = p.label2,
-                        style = NazlaType.subheadline,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    PlayerIconButton(
+                        icon = Icons.Rounded.Fullscreen,
+                        label = s.playerClose,
+                        onClick = vm::openPlayer
                     )
                 }
+                if (playback?.playing != true) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        PlayerIconButton(
+                            icon = Icons.Rounded.PlayArrow,
+                            label = s.mediaPlay,
+                            big = true,
+                            onClick = vm::togglePlayPause
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(
-                    text = s.homePreview,
-                    modifier = Modifier.weight(1f),
-                    onClick = onPreview
+            Spacer(Modifier.height(10.dp))
+            PlayerScrubber(progress = playback?.progress ?: 0f, onSeek = vm::seekTo)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = formatDuration(playback?.positionMs ?: 0L),
+                    color = p.label2,
+                    style = NazlaType.footnote
                 )
-                PrimaryButton(
-                    text = s.mediaSave,
-                    modifier = Modifier.weight(1f),
-                    onClick = onSave
+                Text(
+                    text = formatDuration(playback?.durationMs ?: 0L),
+                    color = p.label2,
+                    style = NazlaType.footnote
                 )
             }
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(text = s.mediaSave, onClick = onSave)
         }
+    }
+}
+
+/** 44 dp circle on the 12% ink fill, the app's one icon-button construction. */
+@Composable
+private fun PlayerIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    big: Boolean = false,
+    onClick: () -> Unit
+) {
+    val p = LocalNazla.current
+    PressableBox(
+        onClick = onClick,
+        scale = 0.92f,
+        modifier = Modifier
+            .size(if (big) 64.dp else 44.dp)
+            .clip(CircleShape)
+            .background(if (big) p.accent else Color.White.copy(alpha = 0.12f))
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(if (big) 30.dp else 24.dp)
+            )
+        }
+    }
+}
+
+/** Draggable progress bar: tap anywhere on it, or drag. */
+@Composable
+private fun PlayerScrubber(progress: Float, onSeek: (Float) -> Unit) {
+    val p = LocalNazla.current
+    var width by remember { mutableFloatStateOf(1f) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    val shown = if (dragging) dragValue else progress.coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onSeek((offset.x / width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true; dragValue = shown },
+                    onDragEnd = { dragging = false; onSeek(dragValue) },
+                    onDragCancel = { dragging = false }
+                ) { change, amount ->
+                    change.consume()
+                    dragValue = (dragValue + amount / width).coerceIn(0f, 1f)
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(p.label.copy(alpha = 0.12f))
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(shown)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(p.accent)
+        )
     }
 }
 
@@ -365,6 +515,74 @@ private fun RecentRow(item: DownloadItem, english: Boolean, onClick: () -> Unit,
             )
             Spacer(Modifier.width(10.dp))
             Thumb(url = item.thumbnail, size = 44.dp, radius = 10.dp)
+        }
+    }
+}
+
+/** The green update card at the top of home: what is new, and one button that installs it. */
+@Composable
+private fun UpdateCard(state: UpdateState, onInstall: () -> Unit) {
+    val x = LocalStrings.current
+    val p = LocalNazla.current
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .shadow(10.dp, shape)
+            .clip(shape)
+            .background(p.card.copy(alpha = 0.45f))
+            .background(p.green.copy(alpha = 0.12f))
+            .padding(16.dp)
+    ) {
+        Text(text = x.noticeNewUpdate, color = p.label, style = NazlaType.headline)
+        val version = when (state) {
+            is UpdateState.Available -> state.info.versionName
+            is UpdateState.Ready -> state.info.versionName
+            else -> ""
+        }
+        if (version.isNotEmpty()) {
+            Text(
+                text = version,
+                color = p.label2,
+                style = NazlaType.rowSub,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        if (state is UpdateState.Downloading) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(p.label.copy(alpha = 0.12f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth((state.progress / 100f).coerceIn(0f, 1f))
+                        .height(4.dp)
+                        .background(p.green)
+                )
+            }
+            Text(
+                text = state.progress.toString() + "%",
+                color = p.label2,
+                style = NazlaType.rowSub,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        } else {
+            Spacer(Modifier.height(12.dp))
+            PressableBox(
+                onClick = onInstall,
+                scale = 0.95f,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(p.label.copy(alpha = 0.12f))
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
+            ) {
+                Text(text = x.noticeInstall, color = p.accentText, style = NazlaType.subheadline)
+            }
         }
     }
 }

@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -50,7 +52,26 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !dark
                 controller.isAppearanceLightNavigationBars = !dark
             }
-            NazlaApp(vm = vm, onRecreate = { recreate() })
+            val permission = rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) {}
+            LaunchedEffect(Unit) {
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            NazlaApp(
+                vm = vm,
+                onRecreate = { recreate() },
+                initialTab = if (intent?.getBooleanExtra("open_update", false) == true) {
+                    com.youssef.nazla.ui.components.NazlaTab.SETTINGS
+                } else {
+                    com.youssef.nazla.ui.components.NazlaTab.HOME
+                }
+            )
         }
     }
 

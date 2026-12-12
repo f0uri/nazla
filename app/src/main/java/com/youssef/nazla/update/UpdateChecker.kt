@@ -38,6 +38,49 @@ sealed class UpdateState {
  */
 class UpdateChecker(private val context: Context) {
 
+    /**
+     * One system notification per new version, never twice for the same release.
+     * Tapping it opens the app on the update screen.
+     */
+    fun notifyOnce(info: UpdateInfo) {
+        val prefs = context.getSharedPreferences("nazla", Context.MODE_PRIVATE)
+        if (prefs.getLong(KEY_NOTIFIED, 0L) >= info.versionCode) return
+        val manager = context.getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = android.app.NotificationChannel(
+                CHANNEL,
+                "تحديثات نزلة",
+                android.app.NotificationManager.IMPORTANCE_DEFAULT
+            )
+            manager.createNotificationChannel(channel)
+        }
+        val open = android.content.Intent(context, com.youssef.nazla.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("open_update", true)
+        }
+        val pending = android.app.PendingIntent.getActivity(
+            context,
+            1,
+            open,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = androidx.core.app.NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(com.youssef.nazla.R.mipmap.ic_launcher)
+            .setContentTitle("تحديث جديد لنزلة")
+            .setContentText("الإصدار ${info.versionName} متوفر الآن")
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        runCatching { manager.notify(NOTIFICATION_ID, notification) }
+        prefs.edit().putLong(KEY_NOTIFIED, info.versionCode).apply()
+    }
+
+    private companion object {
+        const val CHANNEL = "updates"
+        const val NOTIFICATION_ID = 1001
+        const val KEY_NOTIFIED = "notified_version"
+    }
+
     private val apiUrl = "https://api.github.com/repos/f0uri/nazla/releases/latest"
 
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
