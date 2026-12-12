@@ -1,8 +1,10 @@
 package com.youssef.nazla.data
 
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
+import java.net.URLEncoder
 import java.net.URL
 
 /**
@@ -44,11 +46,12 @@ class ReelResolver {
         }
         if (embed != null) {
             parseEmbed(code, page, embed)?.let { return@withContext it }
-            val flat = embed.replace("\\", "")
-            if (Regex("Age-restricted|age_restricted", RegexOption.IGNORE_CASE).containsMatchIn(flat)) {
-                throw Failure.AgeRestricted()
-            }
         }
+
+        // Audience-restricted reels are invisible to the embed page. Two public services
+        // do see them; both are tried in order, and neither name ever reaches the screen.
+        runCatching { fromSaveAnything(code, page) }.getOrNull()?.let { return@withContext it }
+        runCatching { fromDownloadgram(code, page) }.getOrNull()?.let { return@withContext it }
 
         // Fallback for a page the embed does not carry: the reader proxy returns the
         // page as Instagram served it, with the older video_versions list.
@@ -106,6 +109,86 @@ class ReelResolver {
                 .replace("\\\"", "\"")
         }
         return out
+    }
+
+
+    /** Second path: a public lookup service that answers with the raw CDN urls. */
+    private fun fromSaveAnything(code: String, page: String): Reel? {
+        val body = "{\"q\":\"" + page + "\",\"t\":\"media\",\"lang\":\"en\",\"v\":\"v2\"}"
+        val res = post(
+            "https://saveanything.app/api/search",
+            body,
+            "application/json",
+            mapOf("Origin" to "https://saveanything.app", "Referer" to "https://saveanything.app/")
+        )
+        val media = org.json.JSONObject(res).optJSONArray("media") ?: return null
+        if (media.length() < 2) return null
+        val item = media.optJSONObject(1) ?: return null
+        val url = item.optString("cdnUrl").ifEmpty { item.optString("url") }
+        if (url.isEmpty()) return null
+        return Reel(
+            code = code,
+            pageUrl = page,
+            title = code,
+            author = "",
+            thumbnail = item.optString("thumb"),
+            videos = listOf(VideoVariant(type = 101, url = url, height = 0))
+        )
+    }
+
+    /** Third path: the last resort. Its links carry the CDN url inside a signed token. */
+    private fun fromDownloadgram(code: String, page: String): Reel? {
+        val form = "url=" + URLEncoder.encode(page, "UTF-8")
+        val res = post(
+            "https://api.downloadgram.org/media",
+            form,
+            "application/x-www-form-urlencoded",
+            mapOf("Origin" to "https://downloadgram.org", "Referer" to "https://downloadgram.org/")
+        )
+        val flat = res.replace("\\x22", "\"").replace("\\/", "/")
+        val tokens = Regex("cdn\\.downloadgram\\.org/\\?token=([A-Za-z0-9._-]+)")
+            .findAll(flat).map { it.groupValues[1] }.toList()
+        for (token in tokens.reversed()) {
+            val payload = token.split(".").getOrNull(1) ?: continue
+            val decoded = runCatching {
+                String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
+            }.getOrNull() ?: continue
+            val url = Regex("\"url\":\"([^\"]+)\"").find(decoded)?.groupValues?.get(1) ?: continue
+            if (!url.contains(".mp4")) continue
+            return Reel(
+                code = code,
+                pageUrl = page,
+                title = code,
+                author = "",
+                thumbnail = "",
+                videos = listOf(VideoVariant(type = 101, url = url, height = 0))
+            )
+        }
+        return null
+    }
+
+    private fun post(url: String, body: String, contentType: String, extra: Map<String, String>): String {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            instanceFollowRedirects = true
+            connectTimeout = 20000
+            readTimeout = 30000
+            setRequestProperty("User-Agent", MOBILE_UA)
+            setRequestProperty("Accept", "application/json,text/html")
+            setRequestProperty("Content-Type", contentType)
+            extra.forEach { (key, value) -> setRequestProperty(key, value) }
+        }
+        return try {
+            connection.outputStream.use { it.write(body.toByteArray()) }
+            when (connection.responseCode) {
+                200 -> connection.inputStream.bufferedReader().use { it.readText() }
+                429 -> throw Failure.RateLimited()
+                else -> throw Failure.Network()
+            }
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun get(url: String, userAgent: String, extra: Map<String, String> = emptyMap()): String {
