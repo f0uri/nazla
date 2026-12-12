@@ -1,0 +1,85 @@
+name: Screens
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screens:
+    name: Screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      GRADLE_OPTS: "-Xmx4096m"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Set up Gradle 8.11.1
+        run: |
+          curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          unzip -q /tmp/gradle.zip -d /tmp/gradle
+          echo "/tmp/gradle/gradle-8.11.1/bin" >> "$GITHUB_PATH"
+          gradle --version
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Render every screen
+        run: |
+          for attempt in 1 2 3; do
+            if gradle :app:testDebugUnitTest --tests '*ScreensShot*' --no-daemon --stacktrace -Proborazzi.test.record=true; then
+              echo "rendered on attempt $attempt"
+              exit 0
+            fi
+            echo "attempt $attempt failed, retrying in 30s"
+            sleep 30
+          done
+          echo "::error::screenshots did not render after three attempts"
+          exit 1
+
+      - name: List what was rendered
+        if: always()
+        run: |
+          echo "--- runtime jars ---"
+          ls -l app/build/robolectric-runtime/ 2>/dev/null || echo "no runtime dir"
+          echo "--- png files ---"
+          find . -name '*.png' -path '*roborazzi*' -print | head -40
+          echo "--- test results ---"
+          grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: |
+            **/roborazzi/**
+          if-no-files-found: warn
+
+      - name: Show test failures
+        if: failure()
+        run: |
+          grep -rh -A6 -E "<failure|<error" app/build/test-results/testDebugUnitTest/*.xml | head -80 | while IFS= read -r line; do echo "::error::$line"; done
