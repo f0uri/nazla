@@ -69,12 +69,17 @@ fun MiniPlayer(
             PressableBox(
                 onClick = onOpen,
                 scale = 1f,
-                modifier = Modifier.fillMaxHeight()
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Thumb(url = thumbUrl, width = 40.dp, height = 40.dp, radius = 10.dp)
                     Spacer(Modifier.width(11.dp))
-                    Column(modifier = Modifier.width(150.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
                             color = p.label,
@@ -96,7 +101,7 @@ fun MiniPlayer(
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             PressableBox(
                 onClick = onToggle,
                 scale = 0.9f,
