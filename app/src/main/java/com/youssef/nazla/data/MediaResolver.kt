@@ -100,7 +100,8 @@ class MediaResolver {
         Reel(
             code = key,
             pageUrl = page,
-            title = found.title.ifEmpty { key }.take(120),
+            // No placeholder: a raw shortcode is not a title.
+            title = found.title.take(120),
             author = found.author,
             thumbnail = found.thumbnail,
             videos = listOf(VideoVariant(type = 101, url = found.url, height = found.height))
@@ -197,7 +198,11 @@ class MediaResolver {
         val json = JSONObject(res)
         val url = json.optString("url")
         if (url.isEmpty() || !Http.downloads(url)) return null
-        return Found(url, thumbnail = json.optJSONObject("data")?.optString("thumb") ?: "")
+        return Found(
+            url,
+            title = json.optString("title"),
+            thumbnail = json.optJSONObject("data")?.optString("thumb") ?: ""
+        )
     }
 
     /** The studio endpoint is the better one but only speaks Instagram. */
@@ -234,7 +239,12 @@ class MediaResolver {
             if (!item.optString("type").equals("video", ignoreCase = true)) continue
             val url = item.optString("url")
             if (url.isEmpty() || !Http.downloads(url)) continue
-            return Found(url, height = item.optInt("height", 0), thumbnail = json.optString("thumbnail"))
+            return Found(
+                url,
+                title = json.optString("title"),
+                height = item.optInt("height", 0),
+                thumbnail = json.optString("thumbnail")
+            )
         }
         return null
     }
@@ -402,16 +412,40 @@ internal object Http {
             connectTimeout = 8000
             readTimeout = 8000
             setRequestProperty("User-Agent", UA)
-            setRequestProperty("Range", "bytes=0-0")
+            // The first kilobyte, so the container can be checked and not only the header.
+            setRequestProperty("Range", "bytes=0-1023")
         }
         try {
             val code = connection.responseCode
             if (code != 200 && code != 206) return false
             val type = connection.contentType ?: ""
-            type.startsWith("video/") || type.startsWith("audio/") ||
+            val looksLikeMedia = type.startsWith("video/") || type.startsWith("audio/") ||
                 type.startsWith("application/octet-stream")
+            if (!looksLikeMedia) return false
+            val head = ByteArray(1024)
+            val read = connection.inputStream.use { it.read(head) }
+            hasMediaHeader(head, read)
         } finally {
             connection.disconnect()
         }
     }.getOrDefault(false)
+
+    /**
+     * A real container, not a page that merely claims to be video: MP4 keeps "ftyp" at
+     * offset 4, WebM starts with the EBML magic, MPEG-TS starts with 0x47, and an MP3
+     * with ID3 or a frame sync. Anything else is not worth showing a card for.
+     */
+    private fun hasMediaHeader(bytes: ByteArray, read: Int): Boolean {
+        if (read < 12) return false
+        val ascii = String(bytes, 4, 4, Charsets.US_ASCII)
+        if (ascii == "ftyp") return true
+        if (bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
+            bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()
+        ) {
+            return true
+        }
+        if (bytes[0] == 0x47.toByte()) return true
+        if (bytes[0] == 0x49.toByte() && bytes[1] == 0x44.toByte() && bytes[2] == 0x33.toByte()) return true
+        return (bytes[0] == 0xFF.toByte() && (bytes[1].toInt() and 0xE0) == 0xE0)
+    }
 }

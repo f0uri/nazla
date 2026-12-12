@@ -137,8 +137,8 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
         when (val current = stage) {
             // The field carries the hint itself; the line under the button was a duplicate.
             is NazlaViewModel.Stage.Idle -> Unit
-            // The fetching state shows at once, so the screen never looks frozen.
-            is NazlaViewModel.Stage.Resolving -> item { StatusResolving() }
+            // The fetch reports on the button itself; no card of its own.
+            is NazlaViewModel.Stage.Resolving -> Unit
             is NazlaViewModel.Stage.Ready -> item {
                 StatusReady(current, vm = vm, onSave = vm::download)
             }
@@ -303,7 +303,7 @@ private fun StatusReady(
                     style = NazlaType.footnote
                 )
                 Text(
-                    text = formatDuration(playback?.durationMs ?: 0L),
+                    text = (playback?.durationMs ?: 0L).let { if (it > 0) formatDuration(it) else "" },
                     color = p.label2,
                     style = NazlaType.footnote
                 )

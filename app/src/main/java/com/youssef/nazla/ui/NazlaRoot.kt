@@ -232,7 +232,7 @@ fun NazlaRoot(
                 val current = playback
                 if (current != null && !playerOpen) {
                     MiniPlayer(
-                        title = current.item.title.ifEmpty { current.item.code },
+                        title = current.item.title.ifEmpty { current.item.author },
                         sub = if (current.durationMs > 0) {
                             ltr("${formatDuration(current.positionMs)} · ${formatDuration(current.durationMs)}")
                         } else {
