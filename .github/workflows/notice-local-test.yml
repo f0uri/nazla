@@ -1,0 +1,58 @@
+name: Update notice (local endpoint)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GRADLE_OPTS: "-Xmx4096m"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Set up Gradle
+        run: |
+          curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          unzip -q /tmp/gradle.zip -d /tmp/gradle
+          echo "/tmp/gradle/gradle-8.11.1/bin" >> "$GITHUB_PATH"
+      - name: Build a test APK pointed at a local endpoint
+        run: gradle :app:assembleDebug -PupdateUrl=http://127.0.0.1:8791/latest.json --no-daemon -q
+      - name: Serve a latest-release payload
+        run: |
+          mkdir -p /tmp/srv
+          printf '%s\n' '{"tag_name":"apk-v99","name":"1.6.10","assets":[{"browser_download_url":"http://127.0.0.1:8791/app.apk","size":2453890}]}' > /tmp/srv/latest.json
+          cd /tmp/srv && nohup python3 -m http.server 8791 > /tmp/srv/server.log 2>&1 &
+          sleep 2
+          curl -s http://127.0.0.1:8791/latest.json
+      - name: Run
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash .github/scripts/notice-local.sh app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notice-local
+          path: notice-out
+          if-no-files-found: warn

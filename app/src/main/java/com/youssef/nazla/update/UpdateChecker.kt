@@ -81,7 +81,7 @@ class UpdateChecker(private val context: Context) {
         const val KEY_NOTIFIED = "notified_version"
     }
 
-    private val apiUrl = "https://api.github.com/repos/f0uri/nazla/releases/latest"
+    private val apiUrl = com.youssef.nazla.BuildConfig.UPDATE_URL
 
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
         val connection = (URL(apiUrl).openConnection() as HttpURLConnection).apply {

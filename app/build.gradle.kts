@@ -22,6 +22,11 @@ android {
         targetSdk = 36
         versionCode = 21
         versionName = "1.6.9"
+        // The update check talks to the GitHub release API. The property exists so a
+        // test build can point at a local endpoint when the machine has no network.
+        val updateUrl = (project.findProperty("updateUrl") as String?)
+            ?: "https://api.github.com/repos/f0uri/nazla/releases/latest"
+        buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
         resourceConfigurations += listOf("ar", "en")
     }
 
