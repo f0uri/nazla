@@ -366,7 +366,7 @@ private fun Scrubber(progress: Float, onSeek: (Float) -> Unit) {
 fun PlayerCaption(handle: String, meta: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text(
-            text = handle,
+            text = ltr(handle),
             color = Color.White,
             style = NazlaType.headline,
             maxLines = 1,

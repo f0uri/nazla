@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -54,6 +55,7 @@ import com.youssef.nazla.ui.screens.LibraryScreen
 import com.youssef.nazla.ui.screens.PlayerScreen
 import com.youssef.nazla.ui.screens.SettingsScreen
 import com.youssef.nazla.ui.theme.LocalNazla
+import com.youssef.nazla.ui.theme.LocalTextStep
 import com.youssef.nazla.ui.theme.TypeSteps
 import kotlinx.coroutines.delay
 
@@ -137,7 +139,8 @@ fun NazlaRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp),
+                            .heightIn(min = 44.dp * TypeSteps.ratio(LocalTextStep.current).coerceIn(1f, 2.2f))
+                            .padding(vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         InlineTitle(text = if (tab == NazlaTab.LIBRARY) s.tabLibrary else s.tabSettings)
