@@ -9,6 +9,7 @@ say() { echo "$@" | tee -a "$OUT/log.txt"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; say "screenshot $1"; }
 adb uninstall "$PKG" > /dev/null 2>&1
 adb install -r "$APK" 2>&1 | tee -a "$OUT/log.txt"
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
 adb push /tmp/vertical.mp4 /data/local/tmp/v.mp4 > /dev/null
 adb push /tmp/wide.mp4 /data/local/tmp/w.mp4 > /dev/null
 adb shell run-as "$PKG" cp /data/local/tmp/v.mp4 files/v.mp4
@@ -16,11 +17,11 @@ adb shell run-as "$PKG" cp /data/local/tmp/w.mp4 files/w.mp4
 launch() { adb shell am force-stop "$PKG"; adb shell am start -n "$PKG/.MainActivity" > /dev/null; sleep 4; }
 fetch() {
   launch
-  adb shell input tap 540 500   # the URL field
+  adb shell input tap 540 450   # the URL field
   sleep 1
   adb shell input text "$1"
   sleep 1
-  adb shell input tap 540 830   # تنزيل
+  adb shell input tap 540 625   # تنزيل
   sleep 8
 }
 say "== vertical 9:16"
