@@ -356,14 +356,14 @@ fun PrimaryButton(
     val p = LocalNazla.current
     PressableBox(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && !busy,
         scale = 0.975f,
         modifier = modifier
             .fillMaxWidth()
             .height(58.dp)
             .shadow(10.dp, CircleShape)
             .clip(CircleShape)
-            .background(if (enabled) p.accent else p.fill)
+            .background(if (enabled || busy) p.accent else p.fill)
     ) {
         if (busy) {
             // نغمة's progress fill: a dark veil growing across the CTA.
@@ -390,14 +390,14 @@ fun PrimaryButton(
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = if (enabled) p.onAccent else p.label2,
+                    tint = if (enabled || busy) p.onAccent else p.label2,
                     modifier = Modifier.size(19.dp)
                 )
                 Spacer(Modifier.width(7.dp))
             }
             Text(
                 text = text,
-                color = if (enabled) p.onAccent else p.label2,
+                color = if (enabled || busy) p.onAccent else p.label2,
                 style = NazlaType.cta
             )
         }

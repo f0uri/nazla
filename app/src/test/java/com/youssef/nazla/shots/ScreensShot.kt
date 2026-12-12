@@ -70,6 +70,7 @@ class ScreensShot {
             if (dark) com.youssef.nazla.data.Settings.THEME_DARK
             else com.youssef.nazla.data.Settings.THEME_LIGHT
         )
+        vm.settings.setTextStep(com.youssef.nazla.ui.theme.TypeSteps.DEFAULT)
         setup(vm)
         compose.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
