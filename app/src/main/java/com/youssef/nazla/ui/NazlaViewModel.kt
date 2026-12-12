@@ -102,7 +102,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     val muted: StateFlow<Boolean> = _muted
 
     /** One player for the whole app, so the mini player resumes where it stopped. */
-    val player: ExoPlayer = ExoPlayer.Builder(application).build()
+    val player: ExoPlayer = ExoPlayer.Builder(application).build().apply {
+        repeatMode = if (settings.loop.value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
 
     private val _playback = MutableStateFlow<Playback?>(null)
     val playback: StateFlow<Playback?> = _playback
@@ -191,6 +193,13 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     fun setLink(value: String) {
         if (_playback.value?.streaming == true) stopPlayback()
         _link.value = value
+        // Clearing the field puts the screen back to its empty state: the player goes
+        // with the link, so no empty frame is left behind.
+        if (value.isBlank()) {
+            stopPlayback()
+            _stage.value = Stage.Idle
+            return
+        }
         val current = _stage.value
         if (current is Stage.Failed || current is Stage.Saved) _stage.value = Stage.Idle
     }
@@ -421,6 +430,13 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         sync()
     }
 
+    /** Repeats the current reel; the choice is remembered across reels and launches. */
+    fun toggleLoop() {
+        val on = !settings.loop.value
+        settings.setLoop(on)
+        player.repeatMode = if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
     fun toggleMute() {
         _muted.value = !_muted.value
         player.volume = if (_muted.value) 0f else 1f
@@ -539,7 +555,10 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     /** Runs on every app open: quiet when there is nothing new. */
     fun checkQuietly() {
         viewModelScope.launch {
-            runCatching { updateChecker.check() }.onSuccess { info ->
+            runCatching { updateChecker.check() }.onFailure {
+                android.util.Log.w("NazlaUpdate", "quiet check failed: ${it.javaClass.simpleName} ${it.message}")
+            }.onSuccess { info ->
+                android.util.Log.i("NazlaUpdate", "quiet check saw ${info?.versionCode} installed ${BuildConfig.VERSION_CODE}")
                 if (info != null && info.versionCode > BuildConfig.VERSION_CODE.toLong()) {
                     _update.value = UpdateState.Available(info)
                     runCatching { updateChecker.notifyOnce(info) }

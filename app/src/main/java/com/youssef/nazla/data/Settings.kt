@@ -61,6 +61,14 @@ class Settings(context: Context) {
         _wifiOnly.value = value
     }
 
+    private val _loop = shared.loop
+    val loop: StateFlow<Boolean> = _loop
+
+    fun setLoop(value: Boolean) {
+        prefs.edit().putBoolean(KEY_LOOP, value).apply()
+        _loop.value = value
+    }
+
     private val _textStep = shared.textStep
     val textStep: StateFlow<Int> = _textStep
 
@@ -87,6 +95,7 @@ class Settings(context: Context) {
         val wifiOnly = MutableStateFlow(false)
         val quality = MutableStateFlow("best")
         val textStep = MutableStateFlow(DEFAULT_TEXT_STEP)
+        val loop = MutableStateFlow(false)
         var loaded = false
 
         fun load(prefs: android.content.SharedPreferences) {
@@ -98,6 +107,7 @@ class Settings(context: Context) {
             wifiOnly.value = prefs.getBoolean(KEY_WIFI_ONLY, false)
             quality.value = prefs.getString(KEY_QUALITY, "best") ?: "best"
             textStep.value = prefs.getInt(KEY_TEXT_STEP, DEFAULT_TEXT_STEP)
+            loop.value = prefs.getBoolean(KEY_LOOP, false)
             loaded = true
         }
     }
@@ -114,6 +124,7 @@ class Settings(context: Context) {
         private const val KEY_WIFI_ONLY = "wifi_only"
         private const val KEY_QUALITY = "quality"
         private const val KEY_TEXT_STEP = "text_step_v2"
+        private const val KEY_LOOP = "loop"
         const val DEFAULT_TEXT_STEP = 3
     }
 }

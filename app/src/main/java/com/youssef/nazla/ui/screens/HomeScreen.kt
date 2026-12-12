@@ -3,6 +3,7 @@ package com.youssef.nazla.ui.screens
 import com.youssef.nazla.ui.theme.TypeSteps
 import com.youssef.nazla.ui.theme.LocalTextStep
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.runtime.DisposableEffect
 import com.youssef.nazla.update.UpdateState
 import androidx.compose.ui.draw.shadow
@@ -158,33 +160,6 @@ fun HomeScreen(vm: NazlaViewModel, onOpenLibrary: () -> Unit) {
             is NazlaViewModel.Stage.Failed -> item { StatusFailed(current.key, onRetry = vm::analyze) }
         }
 
-        if (recent.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 12.dp, top = 20.dp, bottom = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = s.recentTitle, color = p.label2, style = NazlaType.footnote)
-                    Spacer(Modifier.weight(1f))
-                    TextButtonSmall(text = s.tabLibrary, onClick = onOpenLibrary)
-                }
-            }
-            item {
-                GroupCard {
-                    recent.forEachIndexed { index, item ->
-                        if (index > 0) RowDivider(startIndent = 14.dp)
-                        RecentRow(
-                            item = item,
-                            english = s.english,
-                            onClick = { vm.play(item) },
-                            onLong = { vm.openSheet(item) }
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -225,6 +200,7 @@ private fun StatusReady(
     val playback by vm.playback.collectAsState()
     val muted by vm.muted.collectAsState()
     val ratio by vm.videoRatio.collectAsState()
+    val looping by vm.settings.loop.collectAsState()
     GroupCard(modifier = Modifier.padding(top = 16.dp)) {
         Column(modifier = Modifier.padding(14.dp)) {
             // The frame is the video's own shape: the width is the card, the height
@@ -248,13 +224,21 @@ private fun StatusReady(
                 else -> 9f / 16f
             }
             val frameRatio by animateFloatAsState(wanted, tween(220), label = "frameRatio")
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(frameRatio)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.Black)
-            ) {
+            // The ratio stays exact; the size is capped so a vertical reel does not own
+            // the whole screen. Width follows from the capped height and the frame is
+            // centred in the card.
+            val capHeight = LocalConfiguration.current.screenHeightDp.dp * 0.5f
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val byWidth = maxWidth / frameRatio
+                val frameHeight = if (byWidth > capHeight) capHeight else byWidth
+                val frameWidth = frameHeight * frameRatio
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(frameWidth, frameHeight)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color.Black)
+                ) {
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { context ->
                         androidx.media3.ui.PlayerView(context).apply {
@@ -295,6 +279,12 @@ private fun StatusReady(
                         onClick = vm::toggleMute
                     )
                     PlayerIconButton(
+                        icon = Icons.Rounded.Repeat,
+                        label = "تكرار",
+                        tint = if (looping) p.accent else Color.White,
+                        onClick = vm::toggleLoop
+                    )
+                    PlayerIconButton(
                         icon = Icons.Rounded.Fullscreen,
                         label = s.playerClose,
                         onClick = vm::openPlayer
@@ -309,6 +299,7 @@ private fun StatusReady(
                             onClick = vm::togglePlayPause
                         )
                     }
+                }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -340,6 +331,7 @@ private fun PlayerIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     big: Boolean = false,
+    tint: Color = Color.White,
     onClick: () -> Unit
 ) {
     val p = LocalNazla.current
@@ -355,7 +347,7 @@ private fun PlayerIconButton(
             Icon(
                 icon,
                 contentDescription = label,
-                tint = Color.White,
+                tint = tint,
                 modifier = Modifier.size(if (big) 30.dp else 24.dp)
             )
         }

@@ -254,10 +254,7 @@ fun NazlaRoot(
 
             NazlaToast(
                 text = toastText(toast, s),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = if (playback != null && !playerOpen) 162.dp else 96.dp)
+                modifier = Modifier.align(Alignment.Center)
             )
 
             if (playerOpen) {
