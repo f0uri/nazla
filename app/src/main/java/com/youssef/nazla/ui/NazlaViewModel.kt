@@ -82,6 +82,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     private val _languagePicker = MutableStateFlow(false)
     val languagePicker: StateFlow<Boolean> = _languagePicker
 
+    private val _qualityPicker = MutableStateFlow(false)
+    val qualityPicker: StateFlow<Boolean> = _qualityPicker
+
     private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val update: StateFlow<UpdateState> = _update
 
@@ -195,7 +198,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val reel = resolver.resolve(link)
                 lastReel = reel
-                val variant = reel.best ?: reel.videos.firstOrNull()
+                val variant = pickVariant(reel)
                 if (variant == null) {
                     _stage.value = Stage.Failed("NO_VIDEO")
                 } else {
@@ -276,6 +279,10 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         val current = _stage.value
         if (current !is Stage.Ready) return
         val wantedType = current.variant.type
+        if (settings.wifiOnly.value && !onWifi()) {
+            _stage.value = Stage.Failed("WIFI_ONLY")
+            return
+        }
         job?.cancel()
         job = viewModelScope.launch {
             _stage.value = Stage.Saving(0, 0L, 0L)
@@ -300,6 +307,25 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                 _stage.value = Stage.Failed("DOWNLOAD")
             }
         }
+    }
+
+    private fun onWifi(): Boolean {
+        val manager = getApplication<Application>()
+            .getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val network = manager.activeNetwork ?: return false
+        val caps = manager.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    /** The saved quality preference chooses among the variants Instagram lists. */
+    private fun pickVariant(reel: Reel): VideoVariant? {
+        val videos = reel.videos
+        if (videos.isEmpty()) return null
+        return when (settings.quality.value) {
+            "1080" -> videos.firstOrNull { it.height >= 1080 } ?: reel.best
+            "720" -> videos.firstOrNull { it.height in 700..1000 } ?: reel.best
+            else -> reel.best
+        } ?: videos.first()
     }
 
     fun cancel() {
@@ -387,6 +413,14 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeLanguagePicker() {
         _languagePicker.value = false
+    }
+
+    fun openQualityPicker() {
+        _qualityPicker.value = true
+    }
+
+    fun closeQualityPicker() {
+        _qualityPicker.value = false
     }
 
     fun shareLink(item: DownloadItem) {

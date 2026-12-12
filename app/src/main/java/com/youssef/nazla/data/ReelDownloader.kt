@@ -69,7 +69,8 @@ class ReelDownloader(private val context: Context) {
                     uri = uri.toString(),
                     sizeBytes = written,
                     savedAt = System.currentTimeMillis(),
-                    thumbnail = reel.thumbnail
+                    thumbnail = reel.thumbnail,
+                    quality = variant.qualityLabel
                 )
             } else {
                 @Suppress("DEPRECATION")
@@ -99,7 +100,8 @@ class ReelDownloader(private val context: Context) {
                     uri = Uri.fromFile(file).toString(),
                     sizeBytes = written,
                     savedAt = System.currentTimeMillis(),
-                    thumbnail = reel.thumbnail
+                    thumbnail = reel.thumbnail,
+                    quality = variant.qualityLabel
                 )
             }
         } finally {

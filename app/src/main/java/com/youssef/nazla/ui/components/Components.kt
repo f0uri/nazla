@@ -5,7 +5,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material3.Icon
@@ -51,15 +54,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.youssef.nazla.ui.Feedback
 import com.youssef.nazla.ui.theme.LocalNazla
 import com.youssef.nazla.ui.theme.NazlaFonts
+import com.youssef.nazla.ui.theme.NazlaType
 
-/** Every press goes through here: platform click, haptic tick, then the action. */
+/** Every press goes through here: our own click, then the haptic, then the action. */
 @Composable
 fun pressFeedback(enabled: Boolean = true): () -> Unit {
     val view = LocalView.current
@@ -77,13 +81,14 @@ fun PressableBox(
     enabled: Boolean = true,
     scale: Float = 0.97f,
     pressedColor: Color? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val animated by animateFloatAsState(
         targetValue = if (pressed && enabled) scale else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 700f),
         label = "press"
     )
     val tick = pressFeedback(enabled)
@@ -100,14 +105,16 @@ fun PressableBox(
                     Modifier
                 }
             )
-            .clickable(
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                enabled = enabled
-            ) {
-                tick()
-                onClick()
-            },
+                enabled = enabled,
+                onLongClick = onLongClick?.let { long -> { tick(); long() } },
+                onClick = {
+                    tick()
+                    onClick()
+                }
+            ),
         content = content
     )
 }
@@ -118,9 +125,8 @@ fun GroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = p.label2,
-        fontSize = 13.sp,
-        fontFamily = NazlaFonts,
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+        style = NazlaType.footnote.copy(fontWeight = FontWeight.SemiBold),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 7.dp)
     )
 }
 
@@ -130,10 +136,8 @@ fun GroupFoot(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = p.label2,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
-        fontFamily = NazlaFonts,
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)
+        style = NazlaType.footnote,
+        modifier = modifier.padding(start = 18.dp, end = 18.dp, top = 9.dp)
     )
 }
 
@@ -151,7 +155,7 @@ fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
 }
 
 @Composable
-fun RowDivider(startIndent: Dp = 16.dp) {
+fun RowDivider(startIndent: Dp = 14.dp) {
     val p = LocalNazla.current
     Row(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.width(startIndent))
@@ -165,32 +169,13 @@ fun RowDivider(startIndent: Dp = 16.dp) {
 }
 
 @Composable
-fun IconTile(icon: ImageVector, size: Dp = 29.dp, iconSize: Dp = 18.dp) {
-    val p = LocalNazla.current
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (p.dark) Color(0x33FA2D48) else p.tintSoft),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (p.dark) Color(0xFFFF8095) else p.tintInk,
-            modifier = Modifier.size(iconSize)
-        )
-    }
-}
-
-@Composable
 fun InfoRow(
     title: String,
     modifier: Modifier = Modifier,
     sub: String? = null,
     value: String? = null,
-    icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
+    chevron: Boolean = false,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     val p = LocalNazla.current
@@ -198,33 +183,36 @@ fun InfoRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 11.dp),
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (icon != null) IconTile(icon)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = p.label,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = NazlaFonts,
-                    lineHeight = 22.sp
+            if (chevron) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    contentDescription = null,
+                    tint = p.label3,
+                    modifier = Modifier.size(20.dp)
                 )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, color = p.label, style = NazlaType.body)
                 if (sub != null) {
                     Text(
                         text = sub,
                         color = p.label2,
-                        fontSize = 14.sp,
-                        fontFamily = NazlaFonts,
-                        lineHeight = 19.sp,
+                        style = NazlaType.subheadline,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }
             if (value != null) {
-                Text(text = value, color = p.label2, fontSize = 17.sp, fontFamily = NazlaFonts)
+                Text(
+                    text = value,
+                    color = p.label2,
+                    style = NazlaType.body.copy(fontFeatureSettings = "tnum"),
+                )
             }
             if (trailing != null) trailing()
         }
@@ -245,56 +233,30 @@ fun InfoRow(
 @Composable
 fun NazlaSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     val p = LocalNazla.current
-    val offset by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.7f, stiffness = 900f), label = "switch")
-    val bg by animateColorAsState(if (checked) p.green else p.fill2, label = "switchColor")
-    PressableBox(
-        onClick = { onChange(!checked) },
-        enabled = enabled,
-        scale = 1f,
+    val offset by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.86f, stiffness = 700f), label = "switch")
+    val track by animateColorAsState(if (checked) p.accent else p.switchOff, label = "switchColor")
+    Box(
         modifier = Modifier
-            .size(width = 51.dp, height = 31.dp)
-            .clip(CircleShape)
-            .background(bg)
+            .size(width = 51.dp, height = 44.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
+        PressableBox(
+            onClick = { onChange(!checked) },
+            enabled = enabled,
+            scale = 1f,
             modifier = Modifier
-                .padding(2.dp)
-                .offset(x = offset)
-                .size(27.dp)
+                .size(width = 51.dp, height = 31.dp)
                 .clip(CircleShape)
-                .background(Color.White)
-        )
-    }
-}
-
-@Composable
-fun Segmented(left: String, right: String, leftSelected: Boolean, onSelect: (Boolean) -> Unit) {
-    val p = LocalNazla.current
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(p.fill)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        listOf(left to true, right to false).forEach { (label, isLeft) ->
-            val selected = leftSelected == isLeft
-            PressableBox(
-                onClick = { onSelect(isLeft) },
-                scale = 1f,
+                .background(track)
+        ) {
+            Box(
                 modifier = Modifier
+                    .padding(2.dp)
+                    .offset(x = offset)
+                    .size(27.dp)
                     .clip(CircleShape)
-                    .background(if (selected) p.tint else Color.Transparent)
-                    .padding(horizontal = 14.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) p.onTint else p.label,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = NazlaFonts
-                )
-            }
+                    .background(Color.White)
+            )
         }
     }
 }
@@ -314,9 +276,9 @@ fun PrimaryButton(
         scale = 0.975f,
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .clip(CircleShape)
-            .background(if (enabled) p.tint else p.tint.copy(alpha = 0.4f))
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (enabled) p.accentText else p.accentText.copy(alpha = 0.4f))
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -324,16 +286,10 @@ fun PrimaryButton(
             horizontalArrangement = Arrangement.Center
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = p.onTint, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
+                Icon(icon, contentDescription = null, tint = p.onAccent, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(7.dp))
             }
-            Text(
-                text = text,
-                color = p.onTint,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = NazlaFonts
-            )
+            Text(text = text, color = p.onAccent, style = NazlaType.headline)
         }
     }
 }
@@ -350,22 +306,22 @@ fun SecondaryButton(
         onClick = onClick,
         scale = 0.975f,
         modifier = modifier
-            .height(52.dp)
-            .clip(CircleShape)
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(p.fill)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = p.label, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.width(7.dp))
+                Icon(icon, contentDescription = null, tint = p.label, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
             }
-            Text(text = text, color = p.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = NazlaFonts)
+            Text(text = text, color = p.label, style = NazlaType.callout)
         }
     }
 }
@@ -384,20 +340,16 @@ fun UrlField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(p.fill)
+            .background(p.card)
+            .border(1.dp, p.fieldBorder, RoundedCornerShape(14.dp))
             .padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.weight(1f)) {
             if (value.isEmpty()) {
-                Text(
-                    text = placeholder,
-                    color = p.label3,
-                    fontSize = 17.sp,
-                    fontFamily = NazlaFonts
-                )
+                Text(text = placeholder, color = p.label3, style = NazlaType.body)
             }
             BasicTextField(
                 value = value,
@@ -405,11 +357,12 @@ fun UrlField(
                 singleLine = true,
                 textStyle = TextStyle(
                     color = p.label,
-                    fontSize = 17.sp,
+                    fontSize = NazlaType.body.fontSize,
+                    lineHeight = NazlaType.body.lineHeight,
                     fontFamily = NazlaFonts,
                     textDirection = TextDirection.Ltr
                 ),
-                cursorBrush = SolidColor(p.tint),
+                cursorBrush = SolidColor(p.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -423,7 +376,7 @@ fun UrlField(
                     .clip(CircleShape)
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Close, contentDescription = clearLabel, tint = p.label2, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = clearLabel, tint = p.label3, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -435,7 +388,7 @@ fun UrlField(
                 .clip(CircleShape)
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.ContentPaste, contentDescription = pasteLabel, tint = p.tintInk, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.ContentPaste, contentDescription = pasteLabel, tint = p.accentText, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -446,34 +399,31 @@ fun Badge(text: String, live: Boolean = false, modifier: Modifier = Modifier) {
     val p = LocalNazla.current
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (live) p.green.copy(alpha = 0.18f) else p.fill)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (live) p.accent.copy(alpha = 0.14f) else p.fill)
+            .padding(horizontal = 7.dp, vertical = 2.dp)
     ) {
         Text(
             text = text,
-            color = if (live) p.green else p.label2,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = NazlaFonts
+            color = if (live) p.accentText else p.label2,
+            style = NazlaType.caption1
         )
     }
 }
 
+/** 44 dp rounded tile, radius 10, gradient placeholder until the thumbnail loads. */
 @Composable
 fun Thumb(
     url: String?,
-    width: Dp,
-    height: Dp,
-    radius: Dp,
+    size: Dp = 44.dp,
+    radius: Dp = 10.dp,
     modifier: Modifier = Modifier,
-    playIcon: ImageVector? = null,
-    playIconSize: Dp = 18.dp
+    overlay: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val p = LocalNazla.current
     Box(
         modifier = modifier
-            .size(width = width, height = height)
+            .size(size)
             .clip(RoundedCornerShape(radius))
             .background(Brush.linearGradient(listOf(p.purple, p.pink)))
     ) {
@@ -485,55 +435,31 @@ fun Thumb(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        if (playIcon != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x2E000000)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(playIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(playIconSize))
-            }
-        }
+        if (overlay != null) overlay()
     }
 }
 
 @Composable
-fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
+fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
     val p = LocalNazla.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 26.dp, vertical = 30.dp),
+            .padding(horizontal = 26.dp, vertical = 34.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(p.fill),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = p.label2, modifier = Modifier.size(30.dp))
-        }
-        Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             color = p.label,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = NazlaFonts,
+            style = NazlaType.title1,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = body,
             color = p.label2,
-            fontSize = 14.sp,
-            lineHeight = 21.sp,
-            fontFamily = NazlaFonts,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            style = NazlaType.body,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -546,43 +472,33 @@ fun TextButtonSmall(text: String, onClick: () -> Unit, danger: Boolean = false) 
         scale = 1f,
         modifier = Modifier
             .clip(CircleShape)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         Text(
             text = text,
-            color = if (danger) p.red else p.tintInk,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            fontFamily = NazlaFonts
+            color = if (danger) p.destructive else p.accentText,
+            style = NazlaType.subheadline
         )
     }
 }
 
+/** Large title that the screen scrolls under; the inline title lives in the bar above it. */
 @Composable
 fun ScreenTitle(title: String, sub: String?, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     val p = LocalNazla.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 16.dp),
+            .padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = p.label,
-                fontSize = 34.sp,
-                lineHeight = 42.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = NazlaFonts
-            )
+            Text(text = title, color = p.label, style = NazlaType.largeTitle)
             if (sub != null) {
                 Text(
                     text = sub,
                     color = p.label2,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontFamily = NazlaFonts,
+                    style = NazlaType.footnote,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -592,7 +508,7 @@ fun ScreenTitle(title: String, sub: String?, modifier: Modifier = Modifier, acti
 }
 
 @Composable
-fun CircleIconButton(icon: ImageVector, label: String, onClick: () -> Unit, filled: Boolean = true) {
+fun CircleIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     val p = LocalNazla.current
     PressableBox(
         onClick = onClick,
@@ -600,10 +516,24 @@ fun CircleIconButton(icon: ImageVector, label: String, onClick: () -> Unit, fill
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(if (filled) p.fill else Color.Transparent)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = label, tint = p.label, modifier = Modifier.size(23.dp))
+            Icon(icon, contentDescription = label, tint = p.label, modifier = Modifier.size(22.dp))
         }
+    }
+}
+
+/** The inline navigation title that replaces the large one once content scrolls. */
+@Composable
+fun InlineTitle(text: String, modifier: Modifier = Modifier) {
+    val p = LocalNazla.current
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            color = p.label,
+            style = NazlaType.headline,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

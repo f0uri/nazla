@@ -24,15 +24,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.youssef.nazla.ui.theme.LocalNazla
-import com.youssef.nazla.ui.theme.NazlaFonts
+import com.youssef.nazla.ui.theme.NazlaType
 
+/** Tab bar accessory: 56 dp capsule, 40 dp thumbnail, 2 dp hairline inset 26 dp. */
 @Composable
 fun MiniPlayer(
     title: String,
@@ -45,25 +45,21 @@ fun MiniPlayer(
     modifier: Modifier = Modifier
 ) {
     val p = LocalNazla.current
-    val shape = RoundedCornerShape(18.dp)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val shape = RoundedCornerShape(999.dp)
+    val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
-            .shadow(
-                elevation = 12.dp,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.14f),
-                spotColor = Color.Black.copy(alpha = 0.18f)
-            )
             .clip(shape)
-            .background(p.mat)
+            .background(p.glassStrong)
             .border(0.5.dp, p.sep, shape)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 10.dp, end = 8.dp),
+                .padding(start = 8.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PressableBox(
@@ -77,24 +73,20 @@ fun MiniPlayer(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Thumb(url = thumbUrl, width = 40.dp, height = 40.dp, radius = 10.dp)
+                    Thumb(url = thumbUrl, size = 40.dp, radius = 10.dp)
                     Spacer(Modifier.width(11.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
                             color = p.label,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = NazlaFonts,
-                            lineHeight = 17.sp,
+                            style = NazlaType.subheadline.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = sub,
                             color = p.label2,
-                            fontSize = 11.sp,
-                            fontFamily = NazlaFonts,
+                            style = NazlaType.footnote.copy(fontFeatureSettings = "tnum"),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -102,37 +94,50 @@ fun MiniPlayer(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            PressableBox(
-                onClick = onToggle,
-                scale = 0.9f,
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(p.tint)
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = p.onTint,
-                        modifier = Modifier.size(19.dp)
-                    )
+            Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                PressableBox(
+                    onClick = onToggle,
+                    scale = 0.9f,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(p.accent)
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = p.onAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }
-        Box(
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .padding(horizontal = 26.dp)
                 .height(2.dp)
-                .background(p.fill2)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .height(2.dp)
-                    .background(p.tint)
-            )
+            if (rtl) {
+                Spacer(Modifier.weight((1f - clamped).coerceAtLeast(0.0001f)))
+                Box(
+                    Modifier
+                        .weight(clamped.coerceAtLeast(0.0001f))
+                        .height(2.dp)
+                        .background(p.accent)
+                )
+            } else {
+                Box(
+                    Modifier
+                        .weight(clamped.coerceAtLeast(0.0001f))
+                        .height(2.dp)
+                        .background(p.accent)
+                )
+                Spacer(Modifier.weight((1f - clamped).coerceAtLeast(0.0001f)))
+            }
         }
     }
 }

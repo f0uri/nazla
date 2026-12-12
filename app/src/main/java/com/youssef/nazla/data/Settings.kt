@@ -41,6 +41,28 @@ class Settings(context: Context) {
         _haptics.value = value
     }
 
+    /** The spec's single "sound and haptics" switch drives both. */
+    fun setFeedback(value: Boolean) {
+        setSound(value)
+        setHaptics(value)
+    }
+
+    private val _wifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WIFI_ONLY, false))
+    val wifiOnly: StateFlow<Boolean> = _wifiOnly
+
+    fun setWifiOnly(value: Boolean) {
+        prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
+        _wifiOnly.value = value
+    }
+
+    private val _quality = MutableStateFlow(prefs.getString(KEY_QUALITY, "best") ?: "best")
+    val quality: StateFlow<String> = _quality
+
+    fun setQuality(value: String) {
+        prefs.edit().putString(KEY_QUALITY, value).apply()
+        _quality.value = value
+    }
+
     fun languageTag(): String = prefs.getString(KEY_LANG, "ar") ?: "ar"
 
     companion object {
@@ -51,5 +73,7 @@ class Settings(context: Context) {
         private const val KEY_LANG = "lang"
         private const val KEY_SOUND = "sound"
         private const val KEY_HAPTICS = "haptics"
+        private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_QUALITY = "quality"
     }
 }

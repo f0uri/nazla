@@ -2,9 +2,8 @@ package com.youssef.nazla.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,10 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -36,10 +34,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.youssef.nazla.data.DownloadItem
 import com.youssef.nazla.ui.components.DynamicIsland
 import com.youssef.nazla.ui.components.FloatingTabBar
+import com.youssef.nazla.ui.components.InlineTitle
 import com.youssef.nazla.ui.components.IslandState
 import com.youssef.nazla.ui.components.MiniPlayer
 import com.youssef.nazla.ui.components.NazlaSheet
@@ -54,8 +55,6 @@ import com.youssef.nazla.ui.screens.SettingsScreen
 import com.youssef.nazla.ui.theme.LocalNazla
 import kotlinx.coroutines.delay
 
-private val IslandEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
-
 @Composable
 fun NazlaRoot(
     vm: NazlaViewModel,
@@ -67,6 +66,7 @@ fun NazlaRoot(
     val soundOn by vm.settings.sound.collectAsState()
     val hapticsOn by vm.settings.haptics.collectAsState()
     val s = stringsFor(english)
+    val x = extraFor(english)
     val p = LocalNazla.current
 
     SideEffect {
@@ -80,6 +80,8 @@ fun NazlaRoot(
     val sheetItem by vm.sheetItem.collectAsState()
     val confirm by vm.confirm.collectAsState()
     val picker by vm.languagePicker.collectAsState()
+    val qualityPicker by vm.qualityPicker.collectAsState()
+    val quality by vm.settings.quality.collectAsState()
     val toast by vm.toast.collectAsState()
     var tab by remember { mutableStateOf(initialTab) }
     var pendingCopy by remember { mutableStateOf<DownloadItem?>(null) }
@@ -100,9 +102,9 @@ fun NazlaRoot(
         is NazlaViewModel.Stage.Saved -> IslandState.Done
         is NazlaViewModel.Stage.Failed -> IslandState.Error
     }
-    val islandHeightDp by animateDpAsState(
+    val bandHeight by animateDpAsState(
         targetValue = islandHeight(islandState),
-        animationSpec = tween(460, easing = IslandEase),
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 320f),
         label = "islandBand"
     )
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -114,34 +116,43 @@ fun NazlaRoot(
         }
     }
 
-    CompositionLocalProvider(LocalStrings provides s) {
+    CompositionLocalProvider(LocalStrings provides s, LocalExtra provides x) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(p.bg)
         ) {
             val screenWidth = maxWidth
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = statusTop + islandHeightDp + 22.dp)
+                    .padding(top = statusTop + bandHeight + 8.dp)
             ) {
-                when (tab) {
-                    NazlaTab.HOME -> HomeScreen(
-                        vm = vm,
-                        dark = dark,
-                        onToggleTheme = { vm.settings.setTheme(if (dark) 1 else 2) },
-                        onOpenLibrary = { tab = NazlaTab.LIBRARY }
-                    )
-                    NazlaTab.LIBRARY -> LibraryScreen(
-                        vm = vm,
-                        dark = dark,
-                        onToggleTheme = { vm.settings.setTheme(if (dark) 1 else 2) }
-                    )
-                    NazlaTab.SETTINGS -> SettingsScreen(
-                        vm = vm,
-                        dark = dark,
-                        onToggleTheme = { vm.settings.setTheme(if (dark) 1 else 2) }
+                if (tab != NazlaTab.HOME) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        InlineTitle(text = if (tab == NazlaTab.LIBRARY) s.tabLibrary else s.tabSettings)
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (tab) {
+                        NazlaTab.HOME -> HomeScreen(vm = vm, onOpenLibrary = { tab = NazlaTab.LIBRARY })
+                        NazlaTab.LIBRARY -> LibraryScreen(vm = vm)
+                        NazlaTab.SETTINGS -> SettingsScreen(vm = vm, dark = dark)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(p.bg.copy(alpha = 0.95f), Color.Transparent)
+                                )
+                            )
                     )
                 }
             }
@@ -149,7 +160,7 @@ fun NazlaRoot(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = statusTop + 10.dp)
+                    .padding(top = statusTop + 6.dp)
             ) {
                 DynamicIsland(
                     state = islandState,
@@ -170,6 +181,7 @@ fun NazlaRoot(
                             }
                         ).joinToString(" · ")
                         is NazlaViewModel.Stage.Resolving -> s.islandFetchingSub
+                        is NazlaViewModel.Stage.Failed -> errorLine(current.key, s, x)
                         else -> ""
                     },
                     progress = (stage as? NazlaViewModel.Stage.Saving)?.let { it.percent / 100f },
@@ -182,7 +194,7 @@ fun NazlaRoot(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 12.dp, start = 16.dp, end = 16.dp)
+                    .padding(bottom = 14.dp, start = 16.dp, end = 16.dp)
             ) {
                 val current = playback
                 if (current != null && !playerOpen) {
@@ -213,7 +225,7 @@ fun NazlaRoot(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = if (playback != null && !playerOpen) 160.dp else 96.dp)
+                    .padding(bottom = if (playback != null && !playerOpen) 162.dp else 96.dp)
             )
 
             if (playerOpen) {
@@ -224,8 +236,8 @@ fun NazlaRoot(
             NazlaSheet(
                 visible = sheet != null,
                 onDismiss = vm::closeSheet,
-                title = s.sheetMore,
-                message = sheet?.title?.ifEmpty { sheet?.code },
+                title = sheet?.title?.ifEmpty { sheet?.code },
+                message = null,
                 cancelLabel = s.cancel
             ) {
                 if (sheet != null) {
@@ -241,12 +253,6 @@ fun NazlaRoot(
                     SheetAction(icon = Icons.Rounded.SaveAlt, label = s.sheetSaveCopy) {
                         pendingCopy = sheet
                         createDoc.launch("nazla-${sheet.code}.mp4")
-                    }
-                    SheetAction(icon = Icons.Rounded.Share, label = s.sheetShareLink) {
-                        vm.shareLink(sheet)
-                    }
-                    SheetAction(icon = Icons.Rounded.OpenInNew, label = s.sheetOpenIg) {
-                        vm.openInInstagram(sheet)
                     }
                     SheetAction(icon = Icons.Rounded.DeleteOutline, label = s.remove, danger = true) {
                         vm.askDelete(sheet)
@@ -288,7 +294,7 @@ fun NazlaRoot(
                 visible = picker,
                 onDismiss = vm::closeLanguagePicker,
                 title = s.settingsLanguage,
-                message = s.settingsLanguageFoot,
+                message = null,
                 cancelLabel = s.cancel
             ) {
                 SheetAction(
@@ -315,8 +321,45 @@ fun NazlaRoot(
                     vm.closeLanguagePicker()
                 }
             }
+
+            NazlaSheet(
+                visible = qualityPicker,
+                onDismiss = vm::closeQualityPicker,
+                title = x.qualityTitle,
+                message = null,
+                cancelLabel = s.cancel
+            ) {
+                listOf(
+                    "best" to x.qualityBest,
+                    "1080" to x.quality1080,
+                    "720" to x.quality720
+                ).forEachIndexed { index, entry ->
+                    SheetAction(
+                        icon = if (quality == entry.first) Icons.Rounded.Check else Icons.Rounded.PlayArrow,
+                        label = entry.second,
+                        primary = quality == entry.first,
+                        divider = index > 0
+                    ) {
+                        vm.settings.setQuality(entry.first)
+                        vm.closeQualityPicker()
+                    }
+                }
+            }
         }
     }
+}
+
+private fun errorLine(key: String, s: Strings, x: ExtraStrings): String = when (key) {
+    "EMPTY" -> s.errEmpty
+    "INVALID" -> s.errInvalid
+    "NOT_FOUND" -> s.errNotFound
+    "LOGIN_REQUIRED" -> s.errLogin
+    "RATE_LIMITED" -> s.errRate
+    "PARSE_FAILED" -> s.errParse
+    "NO_VIDEO" -> s.errNoVideo
+    "DOWNLOAD" -> s.errDownload
+    "WIFI_ONLY" -> x.errWifiOnly
+    else -> s.errNetwork
 }
 
 private fun toastText(key: String?, s: Strings): String? = when (key) {

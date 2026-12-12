@@ -16,17 +16,22 @@ import androidx.compose.ui.unit.sp
 import com.youssef.nazla.R
 
 /**
- * The tokens the approved design file uses, one for one:
- * system grey background, white/dark cards, accent #FA2D48, IBM Plex Sans Arabic.
+ * Colour tokens from the design spec, section 1.4. Two reds, because #FA2D48
+ * carries white text at only 3.79:1 and Apple's floor is 4.5:1: the brand red
+ * fills bars, rings, switch tracks and thumbnails, and #E0223B (light) or
+ * #FF4D63 (dark) carries text.
  */
 object NazlaColors {
     val Accent = Color(0xFFFA2D48)
-    val AccentInkLight = Color(0xFFD91E3A)
+    val AccentTextLight = Color(0xFFE0223B)
+    val AccentTextDark = Color(0xFFFF4D63)
     val Green = Color(0xFF34C759)
     val Red = Color(0xFFFF3B30)
+    val Destructive = Color(0xFFFF453A)
     val Blue = Color(0xFF0A84FF)
     val Orange = Color(0xFFFF9500)
     val Amber = Color(0xFFFFB86B)
+    val IslandPercent = Color(0xFFD7D7DC)
 }
 
 data class Palette(
@@ -38,21 +43,21 @@ data class Palette(
     val label2: Color,
     val label3: Color,
     val sep: Color,
+    val fieldBorder: Color,
     val fill: Color,
     val fill2: Color,
-    val tint: Color,
-    val tintInk: Color,
-    val tintSoft: Color,
-    val onTint: Color,
+    val accent: Color,
+    val accentText: Color,
+    val onAccent: Color,
     val green: Color,
     val red: Color,
-    val blue: Color,
-    val orange: Color,
+    val destructive: Color,
+    val switchOff: Color,
+    val glass: Color,
+    val glassStrong: Color,
+    val scrim: Color,
     val purple: Color,
-    val pink: Color,
-    val mat: Color,
-    val tabbar: Color,
-    val nav: Color
+    val pink: Color
 )
 
 val LightPalette = Palette(
@@ -61,24 +66,24 @@ val LightPalette = Palette(
     card = Color(0xFFFFFFFF),
     cardElev = Color(0xFFFFFFFF),
     label = Color(0xFF000000),
-    label2 = Color(0xB83C3C43),
-    label3 = Color(0x663C3C43),
-    sep = Color(0x293C3C43),
+    label2 = Color(0xFF6C6C70),
+    label3 = Color(0xFF8E8E93),
+    sep = Color(0xFFC7C7CC),
+    fieldBorder = Color(0xFFE2E2E7),
     fill = Color(0x1F767680),
-    fill2 = Color(0x29767680),
-    tint = NazlaColors.Accent,
-    tintInk = NazlaColors.AccentInkLight,
-    tintSoft = Color(0x1AFA2D48),
-    onTint = Color(0xFFFFFFFF),
+    fill2 = Color(0xFFE9E9EB),
+    accent = NazlaColors.Accent,
+    accentText = NazlaColors.AccentTextLight,
+    onAccent = Color(0xFFFFFFFF),
     green = NazlaColors.Green,
     red = NazlaColors.Red,
-    blue = NazlaColors.Blue,
-    orange = NazlaColors.Orange,
+    destructive = NazlaColors.Destructive,
+    switchOff = Color(0xFFE9E9EB),
+    glass = Color(0xBDFFFFFF),
+    glassStrong = Color(0xD6FFFFFF),
+    scrim = Color(0x57000000),
     purple = Color(0xFF1C1C1E),
-    pink = NazlaColors.Accent,
-    mat = Color(0xB8FFFFFF),
-    tabbar = Color(0xB8FFFFFF),
-    nav = Color(0xD1F2F2F7)
+    pink = NazlaColors.Accent
 )
 
 val DarkPalette = Palette(
@@ -87,24 +92,24 @@ val DarkPalette = Palette(
     card = Color(0xFF1C1C1E),
     cardElev = Color(0xFF2C2C2E),
     label = Color(0xFFFFFFFF),
-    label2 = Color(0x99EBEBF5),
-    label3 = Color(0x52EBEBF5),
-    sep = Color(0x8C545458),
+    label2 = Color(0xFFAEAEB2),
+    label3 = Color(0xFF8E8E93),
+    sep = Color(0xFF38383A),
+    fieldBorder = Color(0xFF3A3A3C),
     fill = Color(0x3D767680),
-    fill2 = Color(0x52767680),
-    tint = NazlaColors.Accent,
-    tintInk = NazlaColors.Accent,
-    tintSoft = Color(0x29FA2D48),
-    onTint = Color(0xFFFFFFFF),
+    fill2 = Color(0xFF39393D),
+    accent = NazlaColors.Accent,
+    accentText = NazlaColors.AccentTextDark,
+    onAccent = Color(0xFFFFFFFF),
     green = NazlaColors.Green,
     red = NazlaColors.Red,
-    blue = NazlaColors.Blue,
-    orange = NazlaColors.Orange,
+    destructive = NazlaColors.Destructive,
+    switchOff = Color(0xFF39393D),
+    glass = Color(0xA81C1C1E),
+    glassStrong = Color(0xA81C1C1E),
+    scrim = Color(0x57000000),
     purple = Color(0xFF2C2C2E),
-    pink = NazlaColors.Accent,
-    mat = Color(0xB82C2C2E),
-    tabbar = Color(0xB82C2C2E),
-    nav = Color(0xD1000000)
+    pink = NazlaColors.Accent
 )
 
 val LocalNazla = staticCompositionLocalOf { LightPalette }
@@ -115,27 +120,49 @@ val NazlaFonts = FontFamily(
     Font(R.font.ibm_plex_sans_arabic_semibold, FontWeight.SemiBold)
 )
 
-private fun style(size: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+/** Apple's iOS text styles at the Large (default) step, tracking 0 for the Arabic face. */
+object NazlaType {
+    private fun text(size: Int, weight: FontWeight, leading: Int) = TextStyle(
+        fontFamily = NazlaFonts,
+        fontSize = size.sp,
+        fontWeight = weight,
+        lineHeight = leading.sp
+    )
+
+    val largeTitle = text(34, FontWeight.Normal, 41)
+    val title1 = text(28, FontWeight.Normal, 34)
+    val title2 = text(22, FontWeight.Normal, 28)
+    val title3 = text(20, FontWeight.SemiBold, 25)
+    val headline = text(17, FontWeight.SemiBold, 22)
+    val body = text(17, FontWeight.Normal, 22)
+    val callout = text(16, FontWeight.Normal, 21)
+    val subheadline = text(15, FontWeight.Normal, 20)
+    val footnote = text(13, FontWeight.Normal, 18)
+    val caption1 = text(12, FontWeight.SemiBold, 16)
+    val caption2 = text(11, FontWeight.Normal, 13)
+}
+
+private fun style(size: Int, weight: FontWeight = FontWeight.Normal, leading: Int = size) = TextStyle(
     fontFamily = NazlaFonts,
     fontSize = size.sp,
     fontWeight = weight,
-    lineHeight = (size * 1.3f).sp
+    lineHeight = leading.sp
 )
 
 private val NazlaTypography = Typography(
-    displayLarge = style(34, FontWeight.SemiBold),
-    displayMedium = style(28, FontWeight.SemiBold),
-    headlineLarge = style(22, FontWeight.SemiBold),
-    headlineMedium = style(22, FontWeight.SemiBold),
-    titleLarge = style(22, FontWeight.SemiBold),
-    titleMedium = style(17, FontWeight.Medium),
-    titleSmall = style(15, FontWeight.Medium),
-    bodyLarge = style(17),
-    bodyMedium = style(15),
-    bodySmall = style(14),
-    labelLarge = style(14, FontWeight.Medium),
-    labelMedium = style(13),
-    labelSmall = style(11, FontWeight.Medium)
+    displayLarge = NazlaType.largeTitle,
+    displayMedium = NazlaType.title1,
+    headlineLarge = NazlaType.title2,
+    headlineMedium = NazlaType.title3,
+    titleLarge = NazlaType.headline,
+    titleMedium = NazlaType.body,
+    titleSmall = NazlaType.subheadline,
+    bodyLarge = NazlaType.body,
+    bodyMedium = NazlaType.callout,
+    bodySmall = NazlaType.subheadline,
+    labelLarge = style(15, FontWeight.Medium, 20),
+    labelMedium = NazlaType.footnote,
+    labelSmall = NazlaType.caption2
 )
 
 @Composable

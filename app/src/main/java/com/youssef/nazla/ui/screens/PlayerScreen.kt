@@ -2,6 +2,7 @@ package com.youssef.nazla.ui.screens
 
 import android.app.Activity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +64,7 @@ import com.youssef.nazla.ui.components.PressableBox
 import com.youssef.nazla.ui.formatDuration
 import com.youssef.nazla.ui.theme.NazlaColors
 import com.youssef.nazla.ui.theme.NazlaFonts
+import com.youssef.nazla.ui.theme.NazlaType
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -137,9 +139,7 @@ fun PlayerScreen(vm: NazlaViewModel) {
                 Text(
                     text = playback?.item?.title?.ifEmpty { playback?.item?.code ?: "" } ?: "",
                     color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = NazlaFonts,
+                    style = NazlaType.headline,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -194,15 +194,13 @@ fun PlayerScreen(vm: NazlaViewModel) {
                 ) {
                     Text(
                         text = formatDuration(playback?.positionMs ?: 0L),
-                        color = Color.White.copy(alpha = 0.82f),
-                        fontSize = 11.sp,
-                        fontFamily = NazlaFonts
+                        color = Color.White.copy(alpha = 0.75f),
+                        style = NazlaType.footnote
                     )
                     Text(
                         text = formatDuration(playback?.durationMs ?: 0L),
-                        color = Color.White.copy(alpha = 0.82f),
-                        fontSize = 11.sp,
-                        fontFamily = NazlaFonts
+                        color = Color.White.copy(alpha = 0.75f),
+                        style = NazlaType.footnote
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -297,9 +295,10 @@ private fun GlassButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         onClick = onClick,
         scale = 0.92f,
         modifier = Modifier
-            .size(38.dp)
+            .size(36.dp)
             .clip(CircleShape)
-            .background(Color(0x6B1E1812))
+            .background(Color(0x61787880))
+            .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(19.dp))
@@ -344,14 +343,14 @@ private fun Scrubber(progress: Float, onSeek: (Float) -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.dp)
+                .height(3.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.26f))
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth(shown.coerceIn(0f, 1f))
-                .height(4.dp)
+                .height(3.dp)
                 .clip(CircleShape)
                 .background(NazlaColors.Accent)
         )

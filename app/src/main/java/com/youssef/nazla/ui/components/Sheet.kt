@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,13 +23,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,24 +40,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.youssef.nazla.ui.theme.LocalNazla
-import com.youssef.nazla.ui.theme.NazlaFonts
+import com.youssef.nazla.ui.theme.NazlaType
 import kotlin.math.roundToInt
 
 private val SheetEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 /**
- * Bottom sheet with a grabber and two detents: it opens at the height of its
- * content, drags up to the large detent, and drags down to close.
+ * Action sheet: opens at the medium detent (half the height), drags up to large,
+ * drags down to dismiss, grabber taps between detents. At most three actions plus
+ * Cancel, and the sheet never scrolls.
  */
 @Composable
 fun NazlaSheet(
@@ -69,7 +67,7 @@ fun NazlaSheet(
     actions: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalNazla.current
-    val top = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val top = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
@@ -80,40 +78,43 @@ fun NazlaSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.35f))
+                    .background(p.scrim)
                     .clickable(interactionSource = interaction, indication = null) { onDismiss() }
             )
         }
         AnimatedVisibility(
             visible = visible,
-            enter = slideInVertically(tween(420, easing = SheetEase)) { it } + fadeIn(tween(160)),
-            exit = slideOutVertically(tween(280, easing = SheetEase)) { it } + fadeOut(tween(200))
+            enter = slideInVertically(tween(320, easing = SheetEase)) { it } + fadeIn(tween(150)),
+            exit = slideOutVertically(tween(240, easing = SheetEase)) { it } + fadeOut(tween(150))
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val maxSheet = maxHeight * 0.92f
-                var expanded by remember { mutableStateOf(false) }
+                val full = maxHeight
+                val medium = maxHeight * 0.5f
+                var large by remember { mutableStateOf(false) }
                 var drag by remember { mutableFloatStateOf(0f) }
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .then(
-                            if (expanded) Modifier.height(maxHeight * 0.88f) else Modifier.heightIn(max = maxSheet)
+                            if (large) {
+                                Modifier.height(full * 0.94f)
+                            } else {
+                                Modifier.heightIn(min = medium, max = full * 0.94f)
+                            }
                         )
                         .offset { IntOffset(0, drag.roundToInt()) }
-                        .shadow(
-                            elevation = 24.dp,
-                            shape = top,
-                            ambientColor = Color.Black.copy(alpha = 0.2f),
-                            spotColor = Color.Black.copy(alpha = 0.26f)
-                        )
                         .clip(top)
                         .background(p.card)
+                        .navigationBarsPadding()
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 9.dp, bottom = 6.dp)
+                            .padding(top = 6.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures { large = !large }
+                            }
                             .pointerInput(Unit) {
                                 detectVerticalDragGestures(
                                     onDragEnd = {
@@ -124,102 +125,84 @@ fun NazlaSheet(
                                             }
                                             drag < -40f -> {
                                                 drag = 0f
-                                                expanded = true
+                                                large = true
                                             }
                                             else -> {
                                                 drag = 0f
-                                                if (expanded) expanded = false
+                                                large = false
                                             }
                                         }
                                     },
                                     onDragCancel = { drag = 0f }
-                                ) { _, delta ->
-                                    drag += delta
-                                }
+                                ) { _, delta -> drag += delta }
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(38.dp)
+                                .width(36.dp)
                                 .height(5.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(p.label3)
+                                .background(Color.White.copy(alpha = 0.32f))
                         )
                     }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        if (title != null) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 22.dp, end = 22.dp, top = 2.dp, bottom = 14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = title,
-                                    color = p.label,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = NazlaFonts,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 22.sp
-                                )
-                                if (message != null) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = message,
-                                        color = p.label2,
-                                        fontSize = 13.sp,
-                                        lineHeight = 19.sp,
-                                        fontFamily = NazlaFonts,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-                        }
-                        Column(
+                    Spacer(Modifier.height(13.dp))
+                    if (title != null) {
+                        Text(
+                            text = title,
+                            color = p.label,
+                            style = NazlaType.title3,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(if (p.dark) p.cardElev else p.bg)
-                        ) {
-                            actions()
-                        }
-                        if (cancelLabel != null) {
-                            Spacer(Modifier.height(10.dp))
-                            PressableBox(
-                                onClick = onDismiss,
-                                scale = 1f,
-                                pressedColor = p.fill,
+                                .padding(horizontal = 22.dp)
+                        )
+                        if (message != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = message,
+                                color = p.label2,
+                                style = NazlaType.footnote,
+                                textAlign = TextAlign.Center,
                                 modifier = Modifier
-                                    .padding(horizontal = 12.dp)
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(if (p.dark) p.cardElev else p.bg)
+                                    .padding(horizontal = 22.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (p.dark) p.cardElev else p.card)
+                    ) {
+                        actions()
+                    }
+                    if (cancelLabel != null) {
+                        Spacer(Modifier.height(8.dp))
+                        PressableBox(
+                            onClick = onDismiss,
+                            scale = 1f,
+                            pressedColor = p.fill,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (p.dark) p.cardElev else p.card)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 54.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = cancelLabel,
-                                        color = p.tintInk,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = NazlaFonts
-                                    )
-                                }
+                                Text(text = cancelLabel, color = p.accentText, style = NazlaType.headline)
                             }
                         }
-                        Spacer(Modifier.height(26.dp))
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
@@ -237,8 +220,8 @@ fun SheetAction(
 ) {
     val p = LocalNazla.current
     val color = when {
-        danger -> p.red
-        primary -> p.tintInk
+        danger -> p.destructive
+        primary -> p.accentText
         else -> p.label
     }
     Column {
@@ -249,7 +232,7 @@ fun SheetAction(
                     Modifier
                         .weight(1f)
                         .height(0.5.dp)
-                        .background(p.sep)
+                        .background(if (p.dark) Color(0xFF3D3D41) else p.sep)
                 )
             }
         }
@@ -262,23 +245,18 @@ fun SheetAction(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                    .heightIn(min = 54.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(13.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = if (danger) p.red else p.label2,
+                    tint = if (danger) p.destructive else p.label2,
                     modifier = Modifier.size(20.dp)
                 )
-                Text(
-                    text = label,
-                    color = color,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = NazlaFonts
-                )
+                Text(text = label, color = color, style = NazlaType.body)
             }
         }
     }

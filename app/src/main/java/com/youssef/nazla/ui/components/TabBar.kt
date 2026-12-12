@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,19 +30,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.youssef.nazla.ui.theme.LocalNazla
-import com.youssef.nazla.ui.theme.NazlaFonts
+import com.youssef.nazla.ui.theme.NazlaType
 
 enum class NazlaTab(val index: Int) { HOME(0), LIBRARY(1), SETTINGS(2) }
 
+/** Floating capsule on a material: 56 dp tall, 16 dp inset, hairline, no shadow. */
 @Composable
 fun FloatingTabBar(
     current: NazlaTab,
@@ -57,20 +55,14 @@ fun FloatingTabBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(62.dp)
-            .shadow(
-                elevation = 14.dp,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.14f),
-                spotColor = Color.Black.copy(alpha = 0.2f)
-            )
+            .height(56.dp)
             .clip(shape)
-            .background(p.tabbar)
+            .background(p.glassStrong)
             .border(0.5.dp, p.sep, shape)
             .padding(5.dp)
     ) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-            val cell = (maxWidth - 0.dp) / 3
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val cell = maxWidth / 3
             val offsetX by animateDpAsState(
                 targetValue = cell * (if (rtl) (2 - current.index) else current.index),
                 animationSpec = tween(320, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)),
@@ -103,15 +95,13 @@ fun FloatingTabBar(
                             Icon(
                                 icons[tab.index],
                                 contentDescription = null,
-                                tint = if (selected) p.tintInk else p.label2,
-                                modifier = Modifier.size(24.dp)
+                                tint = if (selected) p.accent else p.label2,
+                                modifier = Modifier.size(23.dp)
                             )
                             Text(
                                 text = labels[tab.index],
-                                color = if (selected) p.tintInk else p.label2,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = NazlaFonts
+                                color = if (selected) p.accent else p.label2,
+                                style = NazlaType.caption2
                             )
                         }
                     }
