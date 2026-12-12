@@ -31,6 +31,7 @@ import com.youssef.nazla.ui.NazlaViewModel
 import com.youssef.nazla.ui.theme.NazlaFonts
 
 /** Full player. The ExoPlayer instance lives in the view model, so closing this screen keeps the position. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun PlayerScreen(vm: NazlaViewModel) {
     val s = LocalStrings.current
@@ -45,8 +46,6 @@ fun PlayerScreen(vm: NazlaViewModel) {
                 PlayerView(context).apply {
                     player = vm.player
                     useController = true
-                    setShowNextButton(false)
-                    setShowPreviousButton(false)
                 }
             },
             modifier = Modifier.fillMaxSize()
