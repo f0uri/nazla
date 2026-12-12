@@ -110,7 +110,9 @@ fun NazlaRoot(
         is NazlaViewModel.Stage.Resolving -> IslandState.Idle
         is NazlaViewModel.Stage.Saving -> IslandState.Saving
         is NazlaViewModel.Stage.Saved -> IslandState.Done
-        is NazlaViewModel.Stage.Failed -> IslandState.Error
+        // One place only: a failure is reported by the card with its retry action,
+        // so the pill stays out of the way for errors too.
+        is NazlaViewModel.Stage.Failed -> IslandState.Idle
     }
     // The pill only appears while it has something to say, as the spec asks.
     val bandHeight by animateDpAsState(
