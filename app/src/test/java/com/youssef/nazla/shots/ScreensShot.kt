@@ -169,6 +169,25 @@ class ScreensShot {
     }
 
     @Test
+    fun player() {
+        val item = sample(0)
+        seedHistory(listOf(item))
+        shot("13-player") { vm ->
+            vm.debugState(
+                playback = NazlaViewModel.Playback(
+                    item = item,
+                    streaming = false,
+                    playing = false,
+                    buffering = false,
+                    positionMs = 24_000L,
+                    durationMs = 96_000L
+                ),
+                open = true
+            )
+        }
+    }
+
+    @Test
     fun miniPlayer() {
         val item = sample(1)
         seedHistory(listOf(item))
