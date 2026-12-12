@@ -99,7 +99,7 @@ class ReelResolver {
      */
     private fun unescapeJson(raw: String): String {
         var out = raw
-        repeat(3) {
+        repeat(8) {
             out = out
                 .replace("\\u0026", "&")
                 .replace("\\/", "/")
