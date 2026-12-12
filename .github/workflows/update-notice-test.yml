@@ -38,7 +38,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -dns-server 8.8.8.8
           script: bash .github/scripts/update-notice.sh "$(ls /tmp/prev/*.apk | head -1)"
       - uses: actions/upload-artifact@v4
         if: always()
