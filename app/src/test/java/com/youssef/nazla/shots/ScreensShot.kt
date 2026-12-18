@@ -184,6 +184,21 @@ class ScreensShot {
         }
     }
 
+    /**
+     * A pin.it short link passes the gate: the field holds it and the card is resolving it, not
+     * showing the INVALID failure the app used to give it.
+     */
+    @Test
+    fun pinItPassesTheGate() {
+        seedHistory(emptyList())
+        val link = "https://pin.it/2MHHK9W40"
+        org.junit.Assert.assertTrue(com.youssef.nazla.data.ReelResolver().supports(link))
+        shot("18-pinit-resolving") { vm ->
+            vm.setLink(link)
+            vm.debugState(stage = NazlaViewModel.Stage.Resolving)
+        }
+    }
+
     @Test
     fun library() {
         seedHistory(listOf(sample(0), sample(1), sample(2)))

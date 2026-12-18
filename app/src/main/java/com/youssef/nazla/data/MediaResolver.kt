@@ -27,20 +27,47 @@ class MediaResolver {
         SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED, PIN
     }
 
+    /**
+     * The host the address points at: after the scheme, before the first slash, without a port.
+     *
+     * The table below used to ask the raw text for `(^|\.)host/`, which needs a dot or the start
+     * of the string in front of the host. A short domain has neither: `https://pin.it/<code>` puts
+     * a slash there, so the link was called unsupported before any service was asked. Reading the
+     * host out of the address is the rule the table meant.
+     */
+    private fun host(link: String): String {
+        val url = link.trim()
+        return url.substringAfter("://", url)
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringAfter('@')
+            .substringBefore(':')
+            .trimEnd('.')
+            .lowercase()
+    }
+
+    /** The host is that domain or one of its subdomains. Nothing in the path counts. */
+    private fun isOneOf(host: String, vararg domains: String): Boolean =
+        domains.any { host == it || host.endsWith("." + it) }
+
     fun platform(link: String): Platform {
         val url = link.trim()
+        val host = host(url)
         return when {
-            Regex("(^|\\.)(youtube\\.com|youtu\\.be)/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.YOUTUBE
-            Regex("(^|\\.)instagram\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.INSTAGRAM
-            Regex("(^|\\.)tiktok\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.TIKTOK
-            Regex("(^|\\.)(x|twitter)\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) && xId(url) != null -> Platform.X
+            isOneOf(host, "youtube.com") || host == "youtu.be" -> Platform.YOUTUBE
+            isOneOf(host, "instagram.com") -> Platform.INSTAGRAM
+            isOneOf(host, "tiktok.com") -> Platform.TIKTOK
+            isOneOf(host, "x.com", "twitter.com") && xId(url) != null -> Platform.X
             // The /share/v/ form is what resolves, so the link is passed on as it came.
-            Regex("(^|\\.)facebook\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.FACEBOOK
-            Regex("(^|\\.)snapchat\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.SNAPCHAT
-            Regex("(^|\\.)(pinterest\\.[a-z.]+|pin\\.it)/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.PINTEREST
-            Regex("(^|\\.)twitch\\.tv/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.TWITCH
-            Regex("(^|\\.)threads\\.(net|com)/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.THREADS
-            Regex("(^|\\.)vimeo\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url) -> Platform.VIMEO
+            isOneOf(host, "facebook.com") -> Platform.FACEBOOK
+            isOneOf(host, "snapchat.com") -> Platform.SNAPCHAT
+            // pin.it is the shortener and has no subdomain; pinterest keeps its country domains.
+            host == "pin.it" || host.startsWith("pinterest.") || host.contains(".pinterest.") ->
+                Platform.PINTEREST
+            isOneOf(host, "twitch.tv") -> Platform.TWITCH
+            isOneOf(host, "threads.net", "threads.com") -> Platform.THREADS
+            isOneOf(host, "vimeo.com") -> Platform.VIMEO
             else -> Platform.NONE
         }
     }
@@ -48,6 +75,17 @@ class MediaResolver {
     fun supports(link: String): Boolean {
         val target = platform(link)
         return target != Platform.NONE && (target != Platform.INSTAGRAM || instagramCode(link) != null)
+    }
+
+    /**
+     * The first address in a shared text, without the punctuation a sentence puts after it.
+     *
+     * A share from the phone hands over a sentence, not a link ("شوف هاد الفيديو https://pin.it/…").
+     * The share target takes the first address it finds and lets [supports] decide about it.
+     */
+    fun firstLink(text: String): String? {
+        val match = Regex("""https?://[^\s<>"']+""").find(text) ?: return null
+        return match.value.trimEnd('.', ',', ')', ']', '}', '»', '…', '"', '\'', '،')
     }
 
     fun instagramCode(link: String): String? =
@@ -157,6 +195,7 @@ class MediaResolver {
         /** `/pin/<id>/` and the slug form `/pin/<slug>--<id>/`. */
         val PIN_ID = Regex("""/pin/(?:[\w-]+--)?(\d{6,25})""")
         val PIN_IT = Regex("""pin\.it/([A-Za-z0-9]+)""")
+
     }
 
     private class Found(

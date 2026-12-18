@@ -81,15 +81,20 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
     }
 
-    /** Share from Instagram: text/plain carrying the reel link. */
+    /**
+     * Share from any app: text/plain carrying a link.
+     *
+     * This used to look for an Instagram reel code and give up on anything else, so sharing a
+     * pin.it or a TikTok link to Nazla did nothing at all. The first address in the text is taken
+     * as it came, and the resolver's own rule decides whether it can be fetched.
+     */
     private fun handleShare(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             ?: intent.getStringExtra(Intent.EXTRA_HTML_TEXT)
             ?: return
-        val code = Regex("instagram\\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]{5,})")
-            .find(text)?.groupValues?.get(1) ?: return
-        vm.setLink("https://www.instagram.com/reel/$code/")
+        val link = com.youssef.nazla.data.MediaResolver().firstLink(text) ?: return
+        vm.setLink(link)
         vm.analyze()
     }
 }
