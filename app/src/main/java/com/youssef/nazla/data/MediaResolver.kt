@@ -1,6 +1,7 @@
 package com.youssef.nazla.data
 
 import kotlinx.coroutines.CompletableDeferred
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -23,7 +24,7 @@ class MediaResolver {
     }
 
     private enum class Service {
-        SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED
+        SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED, PIN
     }
 
     fun platform(link: String): Platform {
@@ -76,7 +77,7 @@ class MediaResolver {
         Platform.X -> listOf(Service.FX, Service.LISTNR_BFF, Service.GENDOWNLOAD, Service.QUICKSAVE)
         Platform.FACEBOOK -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.SNAPCHAT -> listOf(Service.QUICKSAVE)
-        Platform.PINTEREST -> listOf(Service.QUICKSAVE, Service.SAVEANYTHING)
+        Platform.PINTEREST -> listOf(Service.PIN, Service.QUICKSAVE, Service.SAVEANYTHING)
         Platform.TWITCH -> listOf(Service.SAVEANYTHING, Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.THREADS -> listOf(Service.GENDOWNLOAD)
         Platform.VIMEO -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
@@ -147,6 +148,9 @@ class MediaResolver {
         const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/126.0.0.0 Mobile Safari/537.36"
+        /** `/pin/<id>/` and the slug form `/pin/<slug>--<id>/`. */
+        val PIN_ID = Regex("""/pin/(?:[\w-]+--)?(\d{6,25})""")
+        val PIN_IT = Regex("""pin\.it/([A-Za-z0-9]+)""")
     }
 
     private class Found(
@@ -166,6 +170,7 @@ class MediaResolver {
         Service.TIKWM -> tikwm(page)
         Service.FX -> fxtwitter(page)
         Service.EMBED -> embed(page)
+        Service.PIN -> pinterestPin(page)
     }
 
     /** What the interface calls this platform. Never an id, never a caption. */
@@ -190,6 +195,101 @@ class MediaResolver {
         Platform.THREADS -> "threads"
         Platform.FACEBOOK -> "facebook"
         else -> "instagram"
+    }
+
+    /**
+     * Pinterest's own JSON answers for a pin, so no third-party service is asked first. The
+     * resource endpoint needs one header (`X-Pinterest-PWS-Handler`) and no cookies; without
+     * that header the very same call is a 403.
+     */
+    private fun pinterestPin(page: String): Found? {
+        val id = pinId(page) ?: return null
+        val data = pinData(id) ?: return null
+        // A pin that embeds YouTube or Vimeo has no file of its own to fetch.
+        if (isExternalEmbed(data)) return null
+        val (mp4, hls) = pinVideoUrls(data)
+        // 720p first: the V_EXP tiers are the same video at lower quality.
+        val preferred = mp4.filter { it.contains("/720p/") || it.contains("_720w") }
+        val ordered = preferred + mp4.filterNot { it.contains("/720p/") || it.contains("_720w") }
+        val candidates = ordered + hls.flatMap { hlsToMp4(it) }
+        val thumbnail = data.optJSONObject("images")?.optJSONObject("orig")?.optString("url").orEmpty()
+        for (url in candidates) {
+            if (Http.downloads(url)) return Found(url, thumbnail = thumbnail)
+        }
+        return null
+    }
+
+    /** The id is in the address, except for a pin.it short link, which has to land first. */
+    private fun pinId(link: String): String? {
+        PIN_ID.find(link)?.let { return it.groupValues[1] }
+        val code = PIN_IT.find(link)?.groupValues?.get(1) ?: return null
+        val landed = Http.finalUrl("https://api.pinterest.com/url_shortener/$code/redirect/")
+            ?: Http.finalUrl("https://pin.it/$code")
+            ?: return null
+        return PIN_ID.find(landed)?.groupValues?.get(1)
+    }
+
+    private fun pinData(id: String): JSONObject? {
+        val query = "{\"options\":{\"id\":\"$id\",\"field_set_key\":\"unauth_react_main_pin\"}}"
+        val url = "https://www.pinterest.com/resource/PinResource/get/".toHttpUrl().newBuilder()
+            .addQueryParameter("data", query)
+            .build()
+        val body = Http.text(
+            url.toString(),
+            timeoutMs = 6000,
+            headers = mapOf("X-Pinterest-PWS-Handler" to "www/[username].js")
+        ) ?: return null
+        return runCatching {
+            JSONObject(body).optJSONObject("resource_response")?.optJSONObject("data")
+        }.getOrNull()
+    }
+
+    /** A pin keeps its video on the pin itself, or, for an Idea Pin, in its pages. */
+    private fun pinVideoUrls(data: JSONObject): Pair<List<String>, List<String>> {
+        val mp4 = LinkedHashSet<String>()
+        val hls = LinkedHashSet<String>()
+
+        fun scan(list: JSONObject?) {
+            if (list == null) return
+            for (key in list.keys()) {
+                val url = list.optJSONObject(key)?.optString("url").orEmpty()
+                when {
+                    url.endsWith(".mp4") -> mp4.add(url)
+                    url.endsWith(".m3u8") -> hls.add(url)
+                }
+            }
+        }
+
+        scan(data.optJSONObject("videos")?.optJSONObject("video_list"))
+        val pages = data.optJSONObject("story_pin_data")?.optJSONArray("pages")
+        if (pages != null) {
+            for (i in 0 until pages.length()) {
+                val blocks = pages.optJSONObject(i)?.optJSONArray("blocks") ?: continue
+                for (j in 0 until blocks.length()) {
+                    scan(blocks.optJSONObject(j)?.optJSONObject("video")?.optJSONObject("video_list"))
+                }
+            }
+        }
+        return mp4.toList() to hls.toList()
+    }
+
+    /** HLS-only pins: the same hash is served as a progressive file one path over. */
+    private fun hlsToMp4(m3u8: String): List<String> = when {
+        m3u8.contains("/videos/iht/hls/") -> {
+            val base = m3u8.replace("/videos/iht/hls/", "/videos/iht/expMp4/").removeSuffix(".m3u8")
+            listOf("_720w", "_540w", "_360w", "_240w").map { base + it + ".mp4" }
+        }
+        m3u8.contains("/videos/mc/hls/") ->
+            listOf(m3u8.replace("/videos/mc/hls/", "/videos/mc/720p/").removeSuffix(".m3u8") + ".mp4")
+        else -> emptyList()
+    }
+
+    /** `domain` says where the pin came from; an embed is a YouTube or Vimeo player. */
+    private fun isExternalEmbed(data: JSONObject): Boolean {
+        val domain = data.optString("domain")
+        val embed = data.optJSONObject("embed")?.optString("src").orEmpty()
+        return embed.isNotEmpty() && domain.isNotEmpty() &&
+            !domain.equals("Uploaded by user", ignoreCase = true)
     }
 
     /** Instagram and Twitch hand back the raw CDN; Pinterest hands back a dead tunnel. */
@@ -431,9 +531,15 @@ internal object Http {
         }
     }
 
-    fun text(url: String, timeoutMs: Int, userAgent: String = UA): String? = runCatching {
-        val request = okhttp3.Request.Builder()
-            .url(url)
+    fun text(
+        url: String,
+        timeoutMs: Int,
+        userAgent: String = UA,
+        headers: Map<String, String> = emptyMap()
+    ): String? = runCatching {
+        val builder = okhttp3.Request.Builder().url(url)
+        headers.forEach { (key, value) -> builder.header(key, value) }
+        val request = builder
             .header("User-Agent", userAgent)
             .header("Accept", "application/json,text/html")
             .get()
@@ -444,6 +550,18 @@ internal object Http {
             if (!response.isSuccessful) return null
             response.body?.string()
         }
+    }.getOrNull()
+
+    /** Follows a short link's redirects and says where it landed, without reading the body. */
+    fun finalUrl(url: String, timeoutMs: Int = 8000): String? = runCatching {
+        val request = okhttp3.Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .head()
+            .build()
+        val call = client.newCall(request)
+        call.timeout().timeout(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
+        call.execute().use { response -> response.request.url.toString() }
     }.getOrNull()
 
     fun post(
