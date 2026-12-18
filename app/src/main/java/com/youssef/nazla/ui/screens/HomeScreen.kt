@@ -500,8 +500,9 @@ private fun StatusFailed(key: String, onRetry: () -> Unit) {
             Text(text = message, color = p.label2, style = NazlaType.subheadline)
             // The real reason, one small line, so a screenshot answers the question instead of
             // another round of guessing. Removed once the cause is fixed.
-            val trace = com.youssef.nazla.data.ResolveTrace.last
-            if (trace.isNotBlank()) {
+            // Never blank: if no step recorded anything, the failure's own key is the line.
+            val trace = com.youssef.nazla.data.ResolveTrace.last.ifBlank { key }
+            run {
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                 Spacer(Modifier.height(4.dp))
                 Text(text = trace, color = p.label2, style = NazlaType.caption1)

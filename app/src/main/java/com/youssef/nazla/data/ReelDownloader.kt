@@ -31,7 +31,12 @@ class ReelDownloader(private val context: Context) {
             setRequestProperty("User-Agent", "Nazla/1.0 (Android)")
         }
         try {
-            if (connection.responseCode !in 200..299) throw IllegalStateException("HTTP ${connection.responseCode}")
+            if (connection.responseCode !in 200..299) {
+                ResolveTrace.note(
+                    "download " + ResolveTrace.host(variant.url) + " HTTP " + connection.responseCode
+                )
+                throw IllegalStateException("HTTP ${connection.responseCode}")
+            }
             val total = connection.contentLengthLong
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {

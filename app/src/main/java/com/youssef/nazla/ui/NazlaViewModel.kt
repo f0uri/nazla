@@ -451,6 +451,13 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                     analyze()
                 }
             } catch (e: Exception) {
+                if (com.youssef.nazla.data.ResolveTrace.last.isBlank() ||
+                    !com.youssef.nazla.data.ResolveTrace.last.startsWith("download")
+                ) {
+                    com.youssef.nazla.data.ResolveTrace.note(
+                        "download " + com.youssef.nazla.data.ResolveTrace.why(e)
+                    )
+                }
                 _stage.value = Stage.Failed("DOWNLOAD")
             }
         }

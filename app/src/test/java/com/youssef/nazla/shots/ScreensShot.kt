@@ -164,6 +164,26 @@ class ScreensShot {
         }
     }
 
+    /** The failure card with a recorded reason: the line and the copy control must show. */
+    @Test
+    fun failureWithATrace() {
+        seedHistory(emptyList())
+        com.youssef.nazla.data.ResolveTrace.note("download v1.pinimg.com HTTP 403")
+        shot("16-failure-trace") { vm ->
+            vm.debugState(stage = NazlaViewModel.Stage.Failed("DOWNLOAD"))
+        }
+    }
+
+    /** And with nothing recorded: the key stands in, so the card is never silent. */
+    @Test
+    fun failureWithNoTrace() {
+        seedHistory(emptyList())
+        com.youssef.nazla.data.ResolveTrace.clear()
+        shot("17-failure-plain") { vm ->
+            vm.debugState(stage = NazlaViewModel.Stage.Failed("DOWNLOAD"))
+        }
+    }
+
     @Test
     fun library() {
         seedHistory(listOf(sample(0), sample(1), sample(2)))
