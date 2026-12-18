@@ -77,7 +77,9 @@ class MediaResolver {
         Platform.X -> listOf(Service.FX, Service.LISTNR_BFF, Service.GENDOWNLOAD, Service.QUICKSAVE)
         Platform.FACEBOOK -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.SNAPCHAT -> listOf(Service.QUICKSAVE)
-        Platform.PINTEREST -> listOf(Service.PIN, Service.QUICKSAVE, Service.SAVEANYTHING)
+        // GENDOWNLOAD last: the one route that never touches pinterest.com, so a block on
+        // Pinterest's own hosts still leaves a way through.
+        Platform.PINTEREST -> listOf(Service.PIN, Service.QUICKSAVE, Service.SAVEANYTHING, Service.GENDOWNLOAD)
         Platform.TWITCH -> listOf(Service.SAVEANYTHING, Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.THREADS -> listOf(Service.GENDOWNLOAD)
         Platform.VIMEO -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
@@ -85,6 +87,7 @@ class MediaResolver {
     }
 
     suspend fun resolve(rawLink: String): Reel = withContext(Dispatchers.IO) {
+        ResolveTrace.clear()
         val target = platform(rawLink)
         val page = canonical(rawLink) ?: throw ReelResolver.Failure.NotFound()
         val order = chain(target)
@@ -113,7 +116,10 @@ class MediaResolver {
                 if (hit != null) break
             }
             hit
-        } ?: throw ReelResolver.Failure.Network()
+        } ?: run {
+            if (ResolveTrace.last.isBlank()) ResolveTrace.note("no service answered for " + target.name.lowercase())
+            throw ReelResolver.Failure.Network()
+        }
 
         val key = page.trimEnd('/').substringAfterLast('/')
         Reel(
@@ -203,8 +209,14 @@ class MediaResolver {
      * that header the very same call is a 403.
      */
     private fun pinterestPin(page: String): Found? {
-        val id = pinId(page) ?: return null
-        val data = pinData(id) ?: return null
+        val id = pinId(page) ?: run {
+            ResolveTrace.note("pinterest: no pin id from " + ResolveTrace.host(page))
+            return null
+        }
+        val data = pinData(id) ?: run {
+            ResolveTrace.note("pinterest: no JSON for pin " + id)
+            return null
+        }
         // A pin that embeds YouTube or Vimeo has no file of its own to fetch.
         if (isExternalEmbed(data)) return null
         val (mp4, hls) = pinVideoUrls(data)
@@ -213,6 +225,7 @@ class MediaResolver {
         val ordered = preferred + mp4.filterNot { it.contains("/720p/") || it.contains("_720w") }
         val candidates = ordered + hls.flatMap { hlsToMp4(it) }
         val thumbnail = data.optJSONObject("images")?.optJSONObject("orig")?.optString("url").orEmpty()
+        if (candidates.isEmpty()) ResolveTrace.note("pinterest: pin " + id + " carries no video address")
         for (url in candidates) {
             if (Http.downloads(url)) return Found(url, thumbnail = thumbnail)
         }
@@ -226,7 +239,12 @@ class MediaResolver {
         val landed = Http.finalUrl("https://api.pinterest.com/url_shortener/$code/redirect/")
             ?: Http.finalUrl("https://pin.it/$code")
             ?: return null
-        return PIN_ID.find(landed)?.groupValues?.get(1)
+        PIN_ID.find(landed)?.let { return it.groupValues[1] }
+        // The landing page sometimes carries no /pin/<id> (a login wall, an expired invite).
+        // The redirect that got us there still names it in its Location header.
+        val location = Http.location("https://api.pinterest.com/url_shortener/$code/redirect/")
+        ResolveTrace.note("pinterest: landing " + ResolveTrace.host(landed) + " had no pin id, Location " + (location ?: "none"))
+        return location?.let { PIN_ID.find(it)?.groupValues?.get(1) }
     }
 
     private fun pinData(id: String): JSONObject? {
@@ -547,10 +565,24 @@ internal object Http {
         val call = client.newCall(request)
         call.timeout().timeout(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
         call.execute().use { response ->
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) {
+                ResolveTrace.note("text " + ResolveTrace.host(url) + " HTTP " + response.code)
+                return null
+            }
             response.body?.string()
         }
-    }.getOrNull()
+    }.onFailure { ResolveTrace.note("text " + ResolveTrace.host(url) + " " + ResolveTrace.why(it)) }.getOrNull()
+
+    /** Where a call points, without following it: the Location header, or null. */
+    fun location(url: String, timeoutMs: Int = 8000): String? = runCatching {
+        val client = okhttp3.OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        val request = okhttp3.Request.Builder().url(url).header("User-Agent", UA).get().build()
+        client.newCall(request).execute().use { response -> response.header("Location") }
+    }.onFailure { ResolveTrace.note("location " + ResolveTrace.host(url) + " " + ResolveTrace.why(it)) }.getOrNull()
 
     /** Follows a short link's redirects and says where it landed, without reading the body. */
     fun finalUrl(url: String, timeoutMs: Int = 8000): String? = runCatching {
@@ -562,7 +594,7 @@ internal object Http {
         val call = client.newCall(request)
         call.timeout().timeout(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
         call.execute().use { response -> response.request.url.toString() }
-    }.getOrNull()
+    }.onFailure { ResolveTrace.note("redirect " + ResolveTrace.host(url) + " " + ResolveTrace.why(it)) }.getOrNull()
 
     fun post(
         url: String,
@@ -580,10 +612,13 @@ internal object Http {
         val call = client.newCall(request)
         call.timeout().timeout(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
         call.execute().use { response ->
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) {
+                ResolveTrace.note("text " + ResolveTrace.host(url) + " HTTP " + response.code)
+                return null
+            }
             response.body?.string()
         }
-    }.getOrNull()
+    }.onFailure { ResolveTrace.note("text " + ResolveTrace.host(url) + " " + ResolveTrace.why(it)) }.getOrNull()
 
     /**
      * A candidate URL is only usable if it starts downloading and the first kilobyte is a
@@ -597,11 +632,17 @@ internal object Http {
             .get()
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return false
+            if (!response.isSuccessful) {
+                ResolveTrace.note("media " + ResolveTrace.host(url) + " HTTP " + response.code)
+                return false
+            }
             val type = response.header("Content-Type") ?: ""
             val looksLikeMedia = type.startsWith("video/") || type.startsWith("audio/") ||
                 type.startsWith("application/octet-stream")
-            if (!looksLikeMedia) return false
+            if (!looksLikeMedia) {
+                ResolveTrace.note("media " + ResolveTrace.host(url) + " is " + type.take(30) + ", not video")
+                return false
+            }
             val head = ByteArray(1024)
             val read = response.body?.byteStream()?.let { stream ->
                 stream.read(head).coerceAtLeast(0)

@@ -498,6 +498,22 @@ private fun StatusFailed(key: String, onRetry: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Text(text = message, color = p.label2, style = NazlaType.subheadline)
+            // The real reason, one small line, so a screenshot answers the question instead of
+            // another round of guessing. Removed once the cause is fixed.
+            val trace = com.youssef.nazla.data.ResolveTrace.last
+            if (trace.isNotBlank()) {
+                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                Spacer(Modifier.height(4.dp))
+                Text(text = trace, color = p.label2, style = NazlaType.caption1)
+                Text(
+                    text = "نسخ التقرير",
+                    color = p.accent,
+                    style = NazlaType.caption1,
+                    modifier = Modifier.clickable {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(trace))
+                    }
+                )
+            }
             Spacer(Modifier.height(12.dp))
             SecondaryButton(text = s.playerRetry, onClick = onRetry)
         }
