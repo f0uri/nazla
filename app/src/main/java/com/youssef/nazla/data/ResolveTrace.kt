@@ -1,6 +1,7 @@
 package com.youssef.nazla.data
 
 import android.util.Log
+import com.youssef.nazla.BuildConfig
 
 /**
  * The last thing the resolver did, kept for the failure card.
@@ -19,7 +20,8 @@ object ResolveTrace {
 
     fun note(line: String) {
         last = line
-        Log.i(TAG, line)
+        // The card reads [last]; logcat is a debugging aid only, so a release build says nothing.
+        if (BuildConfig.DEBUG) Log.i(TAG, line)
     }
 
     fun clear() {

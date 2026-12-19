@@ -13,7 +13,7 @@ jobs:
     env:
       GRADLE_OPTS: "-Xmx4096m"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -31,7 +31,7 @@ jobs:
           gh release download "$PREV_TAG" --repo "$GITHUB_REPOSITORY" -p '*.apk' -D /tmp/prev
           ls -l /tmp/prev
       - name: Run
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 34
           target: default
@@ -40,7 +40,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -dns-server 8.8.8.8
           script: bash .github/scripts/update-notice.sh "$(ls /tmp/prev/*.apk | head -1)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: notice
