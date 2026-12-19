@@ -57,6 +57,9 @@ fun LibraryScreen(vm: NazlaViewModel) {
     val p = LocalNazla.current
     val downloads by vm.downloads.collectAsState()
 
+    // Rows saved before the frame was taken carry a dead link; the files can still supply one.
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.backfillLibraryPosters() }
+
     val weekAgo = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
     val thisWeek = downloads.filter { it.savedAt >= weekAgo }
     val older = downloads.filter { it.savedAt < weekAgo }

@@ -199,6 +199,48 @@ class ScreensShot {
         }
     }
 
+    /**
+     * A picture on disk, in the same place and shape the app writes a frame to:
+     * filesDir/thumbs/<code>.jpg, referred to as a file:// url.
+     */
+    private fun frame(code: String, top: Int, bottom: Int): String {
+        val w = 320
+        val h = 400
+        val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.shader = android.graphics.LinearGradient(
+            0f, 0f, w.toFloat(), h.toFloat(), top, bottom, android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        paint.color = android.graphics.Color.argb(110, 255, 255, 255)
+        canvas.drawCircle(w * 0.72f, h * 0.26f, 44f, paint)
+        paint.color = android.graphics.Color.argb(130, 0, 0, 0)
+        canvas.drawRect(0f, h * 0.70f, w.toFloat(), h.toFloat(), paint)
+        val dir = java.io.File(app().filesDir, "thumbs").apply { mkdirs() }
+        val file = java.io.File(dir, "$code.jpg")
+        java.io.FileOutputStream(file).use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it)
+        }
+        return android.net.Uri.fromFile(file).toString()
+    }
+
+    /** The history with a frame on every row: what the app writes after a download now. */
+    @Test
+    fun libraryWithFrames() {
+        val colors = listOf(
+            android.graphics.Color.rgb(28, 34, 60) to android.graphics.Color.rgb(150, 96, 92),
+            android.graphics.Color.rgb(20, 46, 44) to android.graphics.Color.rgb(96, 132, 96),
+            android.graphics.Color.rgb(52, 32, 52) to android.graphics.Color.rgb(170, 130, 96)
+        )
+        val items = (0..2).map { i ->
+            sample(i).copy(thumbnail = frame("frame$i", colors[i].first, colors[i].second))
+        }
+        seedHistory(items)
+        shot("21-library-frames", tab = NazlaTab.LIBRARY)
+    }
+
     @Test
     fun library() {
         seedHistory(listOf(sample(0), sample(1), sample(2)))

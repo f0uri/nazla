@@ -19,6 +19,16 @@ class HistoryStore(context: Context) {
         write(next)
     }
 
+    /** The same row, replaced where it stands: a poster is filled in after the fact. */
+    fun update(item: DownloadItem) {
+        val index = _items.value.indexOfFirst { it.uri == item.uri }
+        if (index < 0) return
+        val next = _items.value.toMutableList()
+        next[index] = item
+        _items.value = next
+        write(next)
+    }
+
     fun remove(uri: String) {
         val next = _items.value.filterNot { it.uri == uri }
         _items.value = next

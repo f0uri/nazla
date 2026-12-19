@@ -70,6 +70,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     }
 
+    /** One pass at a time: the history screen is composed again on every tab switch. */
+    private var backfilling = false
+
     private val _stage = MutableStateFlow<Stage>(Stage.Idle)
     val stage: StateFlow<Stage> = _stage
 
@@ -376,7 +379,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         player.volume = if (_muted.value) 0f else 1f
         _playback.value = Playback(item, streaming = false, playing = true, buffering = true, positionMs = player.currentPosition, durationMs = localDurationMs)
         _playerOpen.value = true
-        if (item.thumbnail.isEmpty()) backfillPoster(item)
+        backfillPoster(item)
     }
 
     /** A signed CDN link expires; this asks the page again and keeps the position. */
@@ -428,15 +431,14 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                     val percent = if (total > 0) ((written * 100) / total).toInt().coerceIn(0, 100) else 0
                     _stage.value = Stage.Saving(percent, written, total)
                 }
-                val saved = if (item.thumbnail.isEmpty()) {
-                    val poster = withContext(Dispatchers.IO) {
-                        Thumbs.fromVideo(getApplication(), item.uri, item.code)
-                    }
-                    if (poster.isNullOrEmpty()) item else item.copy(thumbnail = poster)
-                } else {
-                    item
+                // The frame comes from the file that was just written, always. The service's
+                // own poster is a signed CDN link: it stops loading, and the row it belonged to
+                // fell back to the gradient with nothing on it.
+                val poster = withContext(Dispatchers.IO) {
+                    Thumbs.fromVideo(getApplication(), item.uri, item.code)
                 }
-                if (saved.thumbnail.isNotEmpty() && saved.thumbnail != item.thumbnail) {
+                val saved = if (poster.isNullOrEmpty()) item else item.copy(thumbnail = poster)
+                if (item.thumbnail.isEmpty() && saved.thumbnail.isNotEmpty()) {
                     ResolveCache.putThumbnail(fresh.pageUrl, saved.thumbnail)
                 }
                 history.add(saved)
@@ -463,16 +465,41 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Older saved rows carry no poster; the file itself can still supply one. */
+    /**
+     * A row with no usable poster gets one from its file, if the file is still there.
+     *
+     * Rows saved before the frame was taken carry the service's link instead, and that link has
+     * long expired, so "no poster" means "not one of ours that still exists".
+     */
     private fun backfillPoster(item: DownloadItem) {
+        if (Thumbs.isLocal(item.thumbnail)) return
         viewModelScope.launch {
             val poster = withContext(Dispatchers.IO) {
                 Thumbs.fromVideo(getApplication(), item.uri, item.code)
             } ?: return@launch
-            history.add(item.copy(thumbnail = poster))
+            history.update(item.copy(thumbnail = poster))
             val current = _playback.value
             if (current?.item?.uri == item.uri) {
                 _playback.value = current.copy(item = current.item.copy(thumbnail = poster))
+            }
+        }
+    }
+
+    /** The whole list, once, when the history is opened: every row without a usable poster. */
+    fun backfillLibraryPosters() {
+        if (backfilling) return
+        backfilling = true
+        viewModelScope.launch {
+            try {
+                val missing = downloads.value.filterNot { Thumbs.isLocal(it.thumbnail) }
+                for (item in missing) {
+                    val poster = withContext(Dispatchers.IO) {
+                        Thumbs.fromVideo(getApplication(), item.uri, item.code)
+                    } ?: continue
+                    history.update(item.copy(thumbnail = poster))
+                }
+            } finally {
+                backfilling = false
             }
         }
     }

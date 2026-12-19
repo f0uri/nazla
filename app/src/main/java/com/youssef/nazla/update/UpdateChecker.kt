@@ -116,6 +116,9 @@ class UpdateChecker(private val context: Context) {
         }
     }
 
+    /** The asset downloaded fine but was signed by another key: it is not installed. */
+    class BadSignature : Exception("signature")
+
     suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): File =
         withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -143,6 +146,12 @@ class UpdateChecker(private val context: Context) {
                     }
                 }
                 if (target.length() <= 0L) throw IllegalStateException("empty file")
+                // Signed by the release key, or it goes no further: the file is removed and the
+                // screen says why, so he never reaches the system installer with it.
+                if (!ApkSignature.isOurs(context, target)) {
+                    runCatching { target.delete() }
+                    throw BadSignature()
+                }
                 target
             } finally {
                 connection.disconnect()

@@ -139,6 +139,7 @@ private fun updateSub(state: UpdateState): String {
         is UpdateState.Available -> s.settingsAvailable.format(state.info.versionName)
         is UpdateState.Downloading -> "${state.progress}%"
         is UpdateState.Ready -> s.settingsUpdateReady.format(state.info.versionName)
-        is UpdateState.Failed -> s.settingsFailed
+        is UpdateState.Failed ->
+            if (state.reason == "signature") s.settingsUpdateSignature else s.settingsFailed
     }
 }
