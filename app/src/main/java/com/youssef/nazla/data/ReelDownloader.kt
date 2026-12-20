@@ -18,8 +18,10 @@ import java.net.URL
  * Android 10 and up: MediaStore, no storage permission.
  * Android 8 and 9: a plain file in the public Movies folder.
  *
- * YouTube sometimes hands over the picture and the sound as two files. Those are fetched into
+ * YouTube sometimes hands over the picture and the sound as two files; those are fetched into
  * the cache, put back together without re-encoding, and the result is what lands in Movies.
+ * The same cache file is what the player opens, so a YouTube preview never asks the media host
+ * for a second connection - that second connection is what the host was refusing.
  */
 class ReelDownloader(private val context: Context) {
 
@@ -30,8 +32,12 @@ class ReelDownloader(private val context: Context) {
     suspend fun download(
         reel: Reel,
         variant: VideoVariant,
-        onProgress: (Long, Long, Boolean) -> Unit
+        onProgress: (Long, Long, Boolean) -> Unit,
+        prepared: File? = null
     ): DownloadItem = withContext(Dispatchers.IO) {
+        if (prepared != null && prepared.exists() && prepared.length() > 0) {
+            return@withContext saveFile(reel, variant, prepared, onProgress)
+        }
         val sound = variant.audioUrl
         if (sound.isNullOrEmpty()) {
             val connection = open(variant.url, "video", variant.userAgent)
@@ -42,6 +48,83 @@ class ReelDownloader(private val context: Context) {
             }
         } else {
             saveMerged(reel, variant, sound, onProgress)
+        }
+    }
+
+    /**
+     * Fetches the whole file into the cache and answers with it, so it can be played without
+     * touching the media host again and saved without a second download.
+     */
+    suspend fun fetchToCache(
+        reel: Reel,
+        variant: VideoVariant,
+        onProgress: (Long, Long, Boolean) -> Unit = { _, _, _ -> }
+    ): File = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "prepared")
+        if (!dir.exists() && !dir.mkdirs()) {
+            ResolveTrace.note("preview: no cache folder")
+            throw IllegalStateException("no cache folder")
+        }
+        val ready = File(dir, "nazla-${reel.code}-${variant.height}.mp4")
+        if (ready.exists() && ready.length() > 0) return@withContext ready
+
+        val part = File(dir, "part-${System.currentTimeMillis()}.mp4")
+        try {
+            val sound = variant.audioUrl
+            if (sound.isNullOrEmpty()) {
+                val connection = open(variant.url, "video", variant.userAgent)
+                try {
+                    val total = connection.contentLengthLong
+                    var written = 0L
+                    part.outputStream().use { output ->
+                        connection.inputStream.use { input ->
+                            val buffer = ByteArray(CHUNK)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                written += read
+                                onProgress(written, total, false)
+                            }
+                        }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } else {
+                val work = File(dir, "work-${System.currentTimeMillis()}")
+                if (!work.mkdirs()) throw IllegalStateException("no work folder")
+                try {
+                    val pictureFile = File(work, "picture.mp4")
+                    val soundFile = File(work, "sound.m4a")
+                    val picture = open(variant.url, "video", variant.userAgent)
+                    var soundConnection: HttpURLConnection? = null
+                    try {
+                        val opened = open(sound, "audio", variant.userAgent)
+                        soundConnection = opened
+                        val total = picture.contentLengthLong.coerceAtLeast(0L) +
+                            opened.contentLengthLong.coerceAtLeast(0L)
+                        var written = 0L
+                        written += fetch(picture, pictureFile, written, total, onProgress)
+                        written += fetch(opened, soundFile, written, total, onProgress)
+                        mergeStep(pictureFile, soundFile, part, total, onProgress)
+                    } finally {
+                        runCatching { picture.disconnect() }
+                        runCatching { soundConnection?.disconnect() }
+                    }
+                } finally {
+                    work.deleteRecursively()
+                }
+            }
+            if (ready.exists()) ready.delete()
+            if (!part.renameTo(ready)) {
+                part.copyTo(ready, overwrite = true)
+                part.delete()
+            }
+            ready
+        } catch (error: Throwable) {
+            part.delete()
+            throw error
         }
     }
 
@@ -98,12 +181,12 @@ class ReelDownloader(private val context: Context) {
 
             val picture = open(variant.url, "video", variant.userAgent)
             var sound: HttpURLConnection? = null
-            var written = 0L
             try {
                 val opened = open(soundUrl, "audio", variant.userAgent)
                 sound = opened
                 val total = picture.contentLengthLong.coerceAtLeast(0L) +
                     opened.contentLengthLong.coerceAtLeast(0L)
+                var written = 0L
                 written += fetch(picture, pictureFile, written, total, onProgress)
                 written += fetch(opened, soundFile, written, total, onProgress)
                 mergeStep(pictureFile, soundFile, merged, total, onProgress)
@@ -111,22 +194,41 @@ class ReelDownloader(private val context: Context) {
                 runCatching { picture.disconnect() }
                 runCatching { sound?.disconnect() }
             }
-
-            val target = target(name(reel))
-            var saved = 0L
-            try {
-                output(target).use { output ->
-                    merged.inputStream().use { input -> saved = input.copyTo(output, CHUNK) }
-                }
-                finish(target)
-            } catch (error: Throwable) {
-                discard(target)
-                throw error
-            }
-            return item(reel, variant, target, saved)
+            return saveFile(reel, variant, merged, onProgress)
         } finally {
             work.deleteRecursively()
         }
+    }
+
+    /** Copies a finished file into Movies, the same way a single-file download lands there. */
+    private fun saveFile(
+        reel: Reel,
+        variant: VideoVariant,
+        source: File,
+        onProgress: (Long, Long, Boolean) -> Unit
+    ): DownloadItem {
+        val target = target(name(reel))
+        val total = source.length()
+        var written = 0L
+        try {
+            output(target).use { output ->
+                source.inputStream().use { input ->
+                    val buffer = ByteArray(CHUNK)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        written += read
+                        onProgress(written, total, false)
+                    }
+                }
+            }
+            finish(target)
+        } catch (error: Throwable) {
+            discard(target)
+            throw error
+        }
+        return item(reel, variant, target, written)
     }
 
     /** Puts the two files back together, and says so on the card while it runs. */
@@ -183,10 +285,18 @@ class ReelDownloader(private val context: Context) {
             )
         }
         connection.connect()
-        if (connection.responseCode !in 200..299) {
-            ResolveTrace.note("download: $step HTTP " + connection.responseCode)
+        val code = connection.responseCode
+        if (code !in 200..299) {
+            ResolveTrace.note("download: $step HTTP $code")
+            if (code == 403) {
+                // A refusal on a link that was just accepted is almost always the address:
+                // YouTube signs it for the connection that asked. Say so, once, in one line.
+                runCatching {
+                    NetTrace.families(fileHost = URL(url).host)
+                }.getOrNull()?.let { line -> ResolveTrace.note("download: $step " + line) }
+            }
             connection.disconnect()
-            throw IllegalStateException("HTTP ${connection.responseCode}")
+            throw IllegalStateException("HTTP $code")
         }
         return connection
     }

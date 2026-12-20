@@ -140,6 +140,15 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     /** How many times this playback has re-resolved itself without the person asking. */
     private var streamAttempts = 0
 
+    /** Files already fetched for playback, by video and quality, so a save does not refetch. */
+    private val prepared = HashMap<String, File>()
+
+    private var previewJob: Job? = null
+
+    /** True while a preview is being fetched: the player has nothing to report until then. */
+    @Volatile
+    private var preparing = false
+
     init {
         Http.warm()
         player.addListener(object : Player.Listener {
@@ -186,6 +195,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun sync() {
+        if (preparing) return
         val current = _playback.value ?: return
         // A saved file has a real length in its own header. A stream may not: then the
         // player is asked, and an unknown length stays zero so the interface shows nothing
@@ -289,6 +299,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val reel = resolver.resolve(link)
                 lastReel = reel
+                dropOtherPrepared(reel.code)
                 val variant = pickVariant(reel)
                 if (variant == null) {
                     _stage.value = Stage.Failed("NO_VIDEO")
@@ -314,6 +325,17 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         val current = _stage.value as? Stage.Ready ?: return
         if (player.currentMediaItem != null) {
             sync()
+            return
+        }
+        if (current.variant.localFirst) {
+            val file = prepared[key(current.reel, current.variant)]
+            if (file != null && file.exists() && file.length() > 0) {
+                playLocal(playbackItem(current), file)
+                player.playWhenReady = false
+                _playback.value = _playback.value?.copy(playing = false)
+            } else {
+                prepareAndPlay(current)
+            }
             return
         }
         val item = playbackItem(current)
@@ -355,6 +377,76 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         player.prepare()
     }
 
+    private fun key(reel: Reel, variant: VideoVariant): String =
+        reel.code + "|" + variant.height + "|" + variant.type
+
+    /**
+     * Fetches the file, then plays it.
+     *
+     * YouTube signs a media link for the connection that asked for it, and the player's own
+     * connection was refused with 403 even when the resolver had just downloaded the first
+     * kilobytes of the same link. Fetching with the app's client and playing the saved file
+     * removes that second connection from the path.
+     */
+    private fun prepareAndPlay(current: Stage.Ready) {
+        val ready = prepared[key(current.reel, current.variant)]
+        if (ready != null && ready.exists() && ready.length() > 0) {
+            playLocal(playbackItem(current), ready)
+            return
+        }
+        preparing = true
+        _playback.value = Playback(
+            playbackItem(current),
+            streaming = false,
+            playing = false,
+            buffering = true,
+            positionMs = 0L,
+            durationMs = 0L
+        )
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    downloader.fetchToCache(current.reel, current.variant)
+                }
+                prepared[key(current.reel, current.variant)] = file
+                preparing = false
+                playLocal(playbackItem(current), file)
+            } catch (e: Exception) {
+                preparing = false
+                ResolveTrace.note("preview " + ResolveTrace.why(e))
+                _playback.value = null
+                _playerError.value = "FAILED"
+            }
+        }
+    }
+
+    /** Plays a file that is already on the phone. */
+    private fun playLocal(item: DownloadItem, file: File) {
+        val uri = Uri.fromFile(file).toString()
+        player.setMediaItem(MediaItem.fromUri(uri))
+        player.prepare()
+        player.playWhenReady = true
+        player.volume = if (_muted.value) 0f else 1f
+        _playback.value = Playback(
+            item.copy(path = file.absolutePath, uri = uri),
+            streaming = false,
+            playing = true,
+            buffering = true,
+            positionMs = 0L,
+            durationMs = 0L
+        )
+    }
+
+    /** Cache files belong to one video; a new link makes the old ones dead weight. */
+    private fun dropOtherPrepared(code: String) {
+        val keep = code + "|"
+        prepared.entries.filter { !it.key.startsWith(keep) }.forEach { entry ->
+            prepared.remove(entry.key)
+            runCatching { entry.value.delete() }
+        }
+    }
+
     private fun playbackItem(current: Stage.Ready): DownloadItem = DownloadItem(
         code = current.reel.code,
         title = current.reel.title,
@@ -373,6 +465,11 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         if (current !is Stage.Ready) return
         streamAttempts = 0
         _playerError.value = null
+        if (current.variant.localFirst) {
+            prepareAndPlay(current)
+            _playerOpen.value = true
+            return
+        }
         val item = DownloadItem(
             code = current.reel.code,
             title = current.reel.title,
@@ -397,6 +494,10 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         if (current !is Stage.Ready) return
         streamAttempts = 0
         _playerError.value = null
+        if (current.variant.localFirst) {
+            prepareAndPlay(current)
+            return
+        }
         val item = DownloadItem(
             code = current.reel.code,
             title = current.reel.title,
@@ -485,10 +586,16 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                     ?: fresh.best
                     ?: fresh.videos.firstOrNull()
                     ?: throw IllegalStateException("no variant")
-                val item = downloader.download(fresh, variant) { written, total, merging ->
-                    val percent = if (total > 0) ((written * 100) / total).toInt().coerceIn(0, 100) else 0
-                    _stage.value = Stage.Saving(percent, written, total, merging)
-                }
+                val already = prepared[key(fresh, variant)]
+                val item = downloader.download(
+                    fresh,
+                    variant,
+                    onProgress = { written, total, merging ->
+                        val percent = if (total > 0) ((written * 100) / total).toInt().coerceIn(0, 100) else 0
+                        _stage.value = Stage.Saving(percent, written, total, merging)
+                    },
+                    prepared = already
+                )
                 // The frame comes from the file that was just written, always. The service's
                 // own poster is a signed CDN link: it stops loading, and the row it belonged to
                 // fell back to the gradient with nothing on it.

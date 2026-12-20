@@ -205,7 +205,8 @@ class MediaResolver(private val attest: YtPoToken? = null) {
                     url = found0.url,
                     height = found0.height,
                     audioUrl = found0.audioUrl,
-                    userAgent = found0.userAgent
+                    userAgent = found0.userAgent,
+                    localFirst = found0.localFirst
                 )
             )
         )
@@ -394,7 +395,9 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         /** The sound, when the service sent it as a second file that still has to be merged. */
         val audioUrl: String? = null,
         /** The client that was asked: the media servers want the same one to fetch the file. */
-        val userAgent: String? = null
+        val userAgent: String? = null,
+        /** YouTube links are fetched before playback; the player never opens them itself. */
+        val localFirst: Boolean = false
     )
 
     /** One YouTube client: the name, the version, and the headers that go with them. */
@@ -577,7 +580,8 @@ class MediaResolver(private val attest: YtPoToken? = null) {
                     height = apart.height,
                     thumbnail = thumbnail,
                     audioUrl = sound,
-                    userAgent = client.userAgent
+                    userAgent = client.userAgent,
+                    localFirst = true
                 )
             }
         }
@@ -586,7 +590,13 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         for ((url, height) in candidates.sortedByDescending { it.second }) {
             val whole = signed(url)
             if (Http.downloads(whole)) {
-                return Found(whole, height = height, thumbnail = thumbnail, userAgent = client.userAgent)
+                return Found(
+                    whole,
+                    height = height,
+                    thumbnail = thumbnail,
+                    userAgent = client.userAgent,
+                    localFirst = true
+                )
             }
         }
         ResolveTrace.note("$tag: no mp4 offered")
@@ -930,6 +940,9 @@ internal object Http {
             .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
+            // Keeps the address behind each host, so a refused media link can say whether the
+            // player request and the file request left from different families.
+            .eventListener(NetTrace.listener)
             .build()
     }
 
