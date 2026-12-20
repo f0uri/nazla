@@ -18,7 +18,7 @@ import java.net.URLEncoder
  * yields a URL which actually starts downloading wins. Facebook, Reddit and SoundCloud
  * have no working service, so they are not accepted and fall to the single failure line.
  */
-class MediaResolver {
+class MediaResolver(private val attest: YtPoToken? = null) {
 
     enum class Platform {
         YOUTUBE, INSTAGRAM, TIKTOK, X, FACEBOOK, SNAPCHAT, PINTEREST, TWITCH, THREADS, VIMEO, NONE
@@ -26,7 +26,7 @@ class MediaResolver {
 
     private enum class Service {
         SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED, PIN,
-        YT_PLAYER, YT_TV
+        YT_ANDROID, YT_VR, YT_PLAYER, YT_TV
     }
 
     /**
@@ -110,7 +110,14 @@ class MediaResolver {
     private fun chain(target: Platform): List<Service> = when (target) {
         // Every route at once, YouTube's own player first. The third-party services stay in
         // the list as cheap second opinions, not as the thing the platform rests on.
+        //
+        // The first two are the ones that can still get past YouTube's bot wall without an
+        // account: the phone's own client with a proof-of-origin token minted on the device,
+        // and the headset client, which YouTube has not asked for a token yet. Both answer
+        // with a single mp4 that carries its own sound, which is what this app saves.
         Platform.YOUTUBE -> listOf(
+            Service.YT_ANDROID,
+            Service.YT_VR,
             Service.YT_PLAYER,
             Service.YT_TV,
             Service.GENDOWNLOAD,
@@ -167,7 +174,7 @@ class MediaResolver {
         // exception: its whole chain runs at once, because one route dying there used to take
         // the whole platform down with it.
         val raced = when {
-            target == Platform.YOUTUBE -> raceAll(order, page, target, YOUTUBE_BUDGET_MS)
+            target == Platform.YOUTUBE -> raceAll(order, page, target, YOUTUBE_BUDGET_MS, YOUTUBE_ROUTE_CAP_MS)
             order.size >= 2 -> race(order[0], order[1], page, target)
             else -> null
         }
@@ -220,7 +227,8 @@ class MediaResolver {
         order: List<Service>,
         page: String,
         target: Platform,
-        budgetMs: Long
+        budgetMs: Long,
+        capMs: Long = SERVICE_CAP_MS
     ): Found? = coroutineScope {
         val winner = CompletableDeferred<Found>()
         val reasons = java.util.Collections.synchronizedMap(LinkedHashMap<String, String>())
@@ -230,7 +238,7 @@ class MediaResolver {
                 // left there, so this route is only ever credited with its own answer.
                 ResolveTrace.take()
                 val found = runCatching {
-                    withTimeout(SERVICE_CAP_MS) { ask(service, page, target) }
+                    withTimeout(capMs) { ask(service, page, target) }
                 }.getOrNull()
                 if (found != null) {
                     if (winner.isActive) winner.complete(found)
@@ -260,6 +268,8 @@ class MediaResolver {
         Service.FX -> "fxtwitter"
         Service.EMBED -> "embed"
         Service.PIN -> "pinterest"
+        Service.YT_ANDROID -> "android"
+        Service.YT_VR -> "vr"
         Service.YT_PLAYER -> "player"
         Service.YT_TV -> "player-tv"
     }
@@ -280,7 +290,13 @@ class MediaResolver {
          * YouTube's budget. Its routes are all cheap and run together, so the wait is the
          * fastest one, not the sum; this cap only decides when a silent chain is declared dead.
          */
-        const val YOUTUBE_BUDGET_MS = 12000L
+        const val YOUTUBE_BUDGET_MS = 15000L
+
+        /**
+         * A YouTube route may take longer than the others: the first one opens the page that
+         * mints the token, which costs a second or two on a cold start.
+         */
+        const val YOUTUBE_ROUTE_CAP_MS = 14000L
 
         /** The most one route may take before the race stops counting on it. */
         const val SERVICE_CAP_MS = 9000L
@@ -290,9 +306,44 @@ class MediaResolver {
             "https://www.youtube.com/youtubei/v1/player?key=AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w"
 
         /**
-         * The signed-out client the open-source extractors use. It answers with a
-         * progressive file (video and audio in one), needs no sign-in, and does not make the
-         * app run a page's script to sign its links.
+         * The phone's own YouTube client, which is what a downloader should look like. It is
+         * the one that answers with a single mp4 carrying its own sound, and it is a client
+         * YouTube checks for a proof-of-origin token, which the app mints on the device.
+         */
+        val YT_ANDROID = YtClient(
+            name = "ANDROID",
+            number = "3",
+            version = "20.10.38",
+            userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+            fields = mapOf(
+                "androidSdkVersion" to 34,
+                "osName" to "Android",
+                "osVersion" to "14"
+            )
+        )
+
+        /**
+         * The headset client. YouTube does not ask it for a token yet, so it is the cheap
+         * second opinion when the attested route is refused.
+         */
+        val YT_VR = YtClient(
+            name = "ANDROID_VR",
+            number = "28",
+            version = "1.62.27",
+            userAgent = "com.google.android.apps.youtube.vr.oculus/1.62.27 " +
+                "(Linux; U; Android 12; en_US; Quest 3; gzip)",
+            fields = mapOf(
+                "deviceMake" to "Oculus",
+                "deviceModel" to "Quest 3",
+                "osName" to "Android",
+                "osVersion" to "12",
+                "androidSdkVersion" to 32
+            )
+        )
+
+        /**
+         * The signed-out client the open-source extractors used before the bot wall, kept as
+         * a last ask of the same endpoint. It needs no token and no script.
          */
         val YT_VISION = YtClient(
             name = "VISIONOS",
@@ -340,7 +391,7 @@ class MediaResolver {
         val number: String,
         val version: String,
         val userAgent: String,
-        val fields: Map<String, String>
+        val fields: Map<String, Any>
     ) {
         fun json(): JSONObject = JSONObject()
             .put("clientName", name)
@@ -350,7 +401,7 @@ class MediaResolver {
             .also { client -> fields.forEach { (key, value) -> client.put(key, value) } }
     }
 
-    private fun ask(service: Service, page: String, target: Platform): Found? = when (service) {
+    private suspend fun ask(service: Service, page: String, target: Platform): Found? = when (service) {
         Service.SAVEANYTHING -> saveanything(page, target)
         Service.STUDIO -> studio(page)
         Service.LISTNR_BFF -> listnr(page, platformName(target))
@@ -360,8 +411,10 @@ class MediaResolver {
         Service.FX -> fxtwitter(page)
         Service.EMBED -> embed(page)
         Service.PIN -> pinterestPin(page)
-        Service.YT_PLAYER -> ytPlayer(page, YT_VISION)
-        Service.YT_TV -> ytPlayer(page, YT_TV)
+        Service.YT_ANDROID -> ytPlayer(page, YT_ANDROID, "android", attested = true, required = true)
+        Service.YT_VR -> ytPlayer(page, YT_VR, "vr", attested = true, required = false)
+        Service.YT_PLAYER -> ytPlayer(page, YT_VISION, "player", attested = false, required = false)
+        Service.YT_TV -> ytPlayer(page, YT_TV, "player-tv", attested = false, required = false)
     }
 
     /** What the interface calls this platform. Never an id, never a caption. */
@@ -413,25 +466,43 @@ class MediaResolver {
      * answering YouTube stopped working. This route has no third party in it: the phone asks
      * YouTube, and the answer carries a progressive mp4 (video and audio in one file), which
      * is what a downloader that saves a single file needs.
+     *
+     * An [attested] route also carries a proof-of-origin token minted on this device. YouTube
+     * now asks checked clients for one and answers "sign-in check" to a request that arrives
+     * without it, which is exactly what took YouTube down before this existed.
      */
-    private fun ytPlayer(page: String, client: YtClient): Found? {
+    private suspend fun ytPlayer(
+        page: String,
+        client: YtClient,
+        tag: String,
+        attested: Boolean,
+        required: Boolean
+    ): Found? {
         val id = youtubeId(page) ?: run {
-            ResolveTrace.note("player: the link carries no video id")
+            ResolveTrace.note("$tag: the link carries no video id")
             return null
         }
+        val token = if (attested) attest?.token(id) else null
+        if (required && token.isNullOrEmpty()) {
+            ResolveTrace.note("$tag: no attestation token")
+            return null
+        }
+        val visitor = if (attested) attest?.visitorData() else null
         val body = JSONObject()
             .put("context", JSONObject().put("client", client.json()))
             .put("videoId", id)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
-            .toString()
-        val headers = mapOf(
-            "X-YouTube-Client-Name" to client.number,
-            "X-YouTube-Client-Version" to client.version
-        )
+        if (!token.isNullOrEmpty()) {
+            body.put("serviceIntegrityDimensions", JSONObject().put("poToken", token))
+        }
+        val headers = LinkedHashMap<String, String>()
+        headers["X-YouTube-Client-Name"] = client.number
+        headers["X-YouTube-Client-Version"] = client.version
+        if (!visitor.isNullOrEmpty()) headers["X-Goog-Visitor-Id"] = visitor
         val res = Http.post(
             YT_PLAYER_URL + "&prettyPrint=false",
-            body,
+            body.toString(),
             "application/json",
             headers,
             timeoutMs = 6000,
@@ -441,7 +512,15 @@ class MediaResolver {
         val play = json.optJSONObject("playabilityStatus")
         val status = play?.optString("status").orEmpty()
         if (status != "OK") {
-            ResolveTrace.note("player: " + ytReason(status, play?.optString("reason").orEmpty()))
+            val reason = ytReason(status, play?.optString("reason").orEmpty())
+            // A token was attached and YouTube still refused: the network is what it does not
+            // like, not the missing proof. The card has to say which of the two it is.
+            val told = if (!token.isNullOrEmpty() && reason == "sign-in check") {
+                "sign-in check with a token"
+            } else {
+                reason
+            }
+            ResolveTrace.note("$tag: " + told)
             return null
         }
         // Only the progressive list is usable: an adaptive entry is video without sound.
@@ -457,7 +536,7 @@ class MediaResolver {
             }
         }
         if (candidates.isEmpty()) {
-            ResolveTrace.note("player: no single-file mp4 offered")
+            ResolveTrace.note("$tag: no single-file mp4 offered")
             return null
         }
         val thumbnail = json.optJSONObject("videoDetails")

@@ -7,7 +7,7 @@ import kotlinx.coroutines.withContext
  * The one entry point the app uses. It keeps the link rules and the failure keys, and
  * hands the work to [MediaResolver], which owns the per-platform routing table.
  */
-class ReelResolver {
+class ReelResolver(context: android.content.Context? = null) {
 
     sealed class Failure(val code: String) : Exception(code) {
         class LoginRequired : Failure("LOGIN_REQUIRED")
@@ -18,7 +18,8 @@ class ReelResolver {
         class Parse : Failure("PARSE_FAILED")
     }
 
-    private val media = MediaResolver()
+    // The minter needs a context only for the hidden page that mints YouTube's token.
+    private val media = MediaResolver(context?.let { YtPoToken(it) })
 
     /** Stories links are refused before any network call: no service serves them. */
     fun supports(link: String): Boolean =

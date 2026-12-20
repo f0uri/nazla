@@ -38,7 +38,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
     val settings = Settings(application)
     private val history = HistoryStore(application)
-    private val resolver = ReelResolver()
+    private val resolver = ReelResolver(application)
     private val downloader = ReelDownloader(application)
     private val updateChecker = UpdateChecker(application)
 

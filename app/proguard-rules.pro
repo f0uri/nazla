@@ -21,3 +21,8 @@
 # Line numbers stay, so a stack trace from his phone can be read against mapping.txt.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# The hidden page calls back into this bridge by name, so R8 must not rename its methods.
+-keepclassmembers class com.youssef.nazla.data.YtPoToken$Bridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
