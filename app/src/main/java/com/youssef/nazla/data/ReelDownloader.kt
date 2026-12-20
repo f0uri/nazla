@@ -34,7 +34,7 @@ class ReelDownloader(private val context: Context) {
     ): DownloadItem = withContext(Dispatchers.IO) {
         val sound = variant.audioUrl
         if (sound.isNullOrEmpty()) {
-            val connection = open(variant.url, "video")
+            val connection = open(variant.url, "video", variant.userAgent)
             try {
                 saveStream(reel, variant, connection, onProgress)
             } finally {
@@ -96,11 +96,11 @@ class ReelDownloader(private val context: Context) {
             val soundFile = File(work, "sound.m4a")
             val merged = File(work, "merged.mp4")
 
-            val picture = open(variant.url, "video")
+            val picture = open(variant.url, "video", variant.userAgent)
             var sound: HttpURLConnection? = null
             var written = 0L
             try {
-                val opened = open(soundUrl, "audio")
+                val opened = open(soundUrl, "audio", variant.userAgent)
                 sound = opened
                 val total = picture.contentLengthLong.coerceAtLeast(0L) +
                     opened.contentLengthLong.coerceAtLeast(0L)
@@ -172,11 +172,15 @@ class ReelDownloader(private val context: Context) {
         return written
     }
 
-    private fun open(url: String, step: String): HttpURLConnection {
+    private fun open(url: String, step: String, userAgent: String?): HttpURLConnection {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
             readTimeout = 30000
-            setRequestProperty("User-Agent", "Nazla/1.0 (Android)")
+            // The same client that was asked for the link: the media host checks it.
+            setRequestProperty(
+                "User-Agent",
+                userAgent?.takeIf { it.isNotEmpty() } ?: "Nazla/1.0 (Android)"
+            )
         }
         connection.connect()
         if (connection.responseCode !in 200..299) {

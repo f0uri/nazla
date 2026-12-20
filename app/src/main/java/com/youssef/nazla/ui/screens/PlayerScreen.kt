@@ -74,6 +74,8 @@ fun PlayerScreen(vm: NazlaViewModel) {
     val s = LocalStrings.current
     val playback by vm.playback.collectAsState()
     val error by vm.playerError.collectAsState()
+    // A delegated property cannot be smart cast, and the card reads it several times.
+    val errorKey = error.orEmpty()
     val muted by vm.muted.collectAsState()
     var fullscreen by remember { mutableStateOf(false) }
     val view = LocalView.current
@@ -250,7 +252,12 @@ fun PlayerScreen(vm: NazlaViewModel) {
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = if (error == "EXPIRED") s.playerExpiredTitle else s.playerFailedTitle,
+                        text = when {
+                            errorKey == "EXPIRED" -> s.playerExpiredTitle
+                            errorKey.startsWith("REJECTED") -> s.playerRejectedTitle
+                            errorKey == "NETWORK" -> s.playerNetworkTitle
+                            else -> s.playerFailedTitle
+                        },
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -259,7 +266,15 @@ fun PlayerScreen(vm: NazlaViewModel) {
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (error == "EXPIRED") s.playerExpiredBody else s.playerFailedBody,
+                        text = when {
+                            errorKey == "EXPIRED" -> s.playerExpiredBody
+                            errorKey.startsWith("REJECTED") -> {
+                                val code = errorKey.removePrefix("REJECTED").trim()
+                                if (code.isEmpty()) s.playerRejectedBody else s.playerRejectedBody + " ($code)"
+                            }
+                            errorKey == "NETWORK" -> s.playerNetworkBody
+                            else -> s.playerFailedBody
+                        },
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 13.sp,
                         lineHeight = 19.sp,

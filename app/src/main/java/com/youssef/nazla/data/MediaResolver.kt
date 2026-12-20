@@ -204,7 +204,8 @@ class MediaResolver(private val attest: YtPoToken? = null) {
                     type = 101,
                     url = found0.url,
                     height = found0.height,
-                    audioUrl = found0.audioUrl
+                    audioUrl = found0.audioUrl,
+                    userAgent = found0.userAgent
                 )
             )
         )
@@ -391,7 +392,9 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         val thumbnail: String = "",
         val height: Int = 0,
         /** The sound, when the service sent it as a second file that still has to be merged. */
-        val audioUrl: String? = null
+        val audioUrl: String? = null,
+        /** The client that was asked: the media servers want the same one to fetch the file. */
+        val userAgent: String? = null
     )
 
     /** One YouTube client: the name, the version, and the headers that go with them. */
@@ -551,25 +554,40 @@ class MediaResolver(private val attest: YtPoToken? = null) {
             ?.let { list -> if (list.length() > 0) list.optJSONObject(list.length() - 1)?.optString("url").orEmpty() else "" }
             .orEmpty()
 
+        // The file itself is served by a different host than the player, and that host asks for
+        // its own proof of origin, bound to this device rather than to the video.
+        val pot = if (attested) attest?.gvsToken() else null
+        fun signed(url: String): String = if (pot.isNullOrEmpty()) {
+            url
+        } else {
+            url + (if (url.contains('?')) "&" else "?") + "pot=" + pot
+        }
+
         // YouTube now often hands the phone the picture and the sound as two streams instead of
         // one file. When those carry a taller picture than the single file, they are worth the
         // merge: that is how 720p and 1080p became reachable at all.
         val single = candidates.maxByOrNull { it.second }
         val apart = YtStreams.adaptive(streaming)
         if (apart != null && (single == null || apart.height > single.second)) {
-            if (Http.downloads(apart.video) && Http.downloads(apart.audio)) {
+            val video = signed(apart.video)
+            val sound = signed(apart.audio)
+            if (Http.downloads(video) && Http.downloads(sound)) {
                 return Found(
-                    apart.video,
+                    video,
                     height = apart.height,
                     thumbnail = thumbnail,
-                    audioUrl = apart.audio
+                    audioUrl = sound,
+                    userAgent = client.userAgent
                 )
             }
         }
 
         // Best first: the highest single file is the one worth saving.
         for ((url, height) in candidates.sortedByDescending { it.second }) {
-            if (Http.downloads(url)) return Found(url, height = height, thumbnail = thumbnail)
+            val whole = signed(url)
+            if (Http.downloads(whole)) {
+                return Found(whole, height = height, thumbnail = thumbnail, userAgent = client.userAgent)
+            }
         }
         ResolveTrace.note("$tag: no mp4 offered")
         return null

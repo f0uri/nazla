@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -21,6 +22,7 @@ import com.youssef.nazla.data.Reel
 import com.youssef.nazla.data.ReelDownloader
 import com.youssef.nazla.data.ReelResolver
 import com.youssef.nazla.data.ResolveCache
+import com.youssef.nazla.data.ResolveTrace
 import com.youssef.nazla.data.Settings
 import com.youssef.nazla.data.Thumbs
 import com.youssef.nazla.data.VideoVariant
@@ -135,6 +137,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     private var lastReel: Reel? = null
     private var localDurationMs = 0L
 
+    /** How many times this playback has re-resolved itself without the person asking. */
+    private var streamAttempts = 0
+
     init {
         Http.warm()
         player.addListener(object : Player.Listener {
@@ -148,11 +153,27 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             override fun onPlaybackStateChanged(playbackState: Int) = sync()
             override fun onPlayerError(error: PlaybackException) {
                 val current = _playback.value ?: return
-                if (current.streaming) {
-                    _playerError.value = "EXPIRED"
-                    refreshStream()
-                } else {
+                val detail = error.cause?.message.orEmpty()
+                // The card is the only place he can read this, so the reason goes there too.
+                ResolveTrace.note("player: " + error.errorCodeName + " " + detail.take(90))
+                if (!current.streaming) {
                     _playerError.value = "FAILED"
+                    return
+                }
+                // A link can go stale between the resolve and the first byte. One silent retry
+                // with a fresh link costs a second and saves the card entirely.
+                if (streamAttempts < 1) {
+                    streamAttempts += 1
+                    refreshStream()
+                    return
+                }
+                val code = Regex("Response code: (\\d{3})").find(detail)?.groupValues?.get(1)
+                _playerError.value = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                        if (code != null) "REJECTED $code" else "REJECTED"
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "NETWORK"
+                    else -> "EXPIRED"
                 }
             }
         })
@@ -311,13 +332,17 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun setStream(variant: VideoVariant) {
+        // YouTube's media servers hand the file to the client that asked for it, so the player
+        // introduces itself with that client's own user agent, exactly as the request did.
+        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+        if (!variant.userAgent.isNullOrEmpty()) http.setUserAgent(variant.userAgent)
+        val factory = ProgressiveMediaSource.Factory(
+            DefaultDataSource.Factory(getApplication<Application>(), http)
+        )
         val sound = variant.audioUrl
         if (sound.isNullOrEmpty()) {
-            player.setMediaItem(MediaItem.fromUri(variant.url))
+            player.setMediaSource(factory.createMediaSource(MediaItem.fromUri(variant.url)))
         } else {
-            val factory = ProgressiveMediaSource.Factory(
-                DefaultDataSource.Factory(getApplication<Application>())
-            )
             player.setMediaSource(
                 MergingMediaSource(
                     factory.createMediaSource(MediaItem.fromUri(variant.url)),
@@ -344,6 +369,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     fun preview() {
         val current = _stage.value
         if (current !is Stage.Ready) return
+        streamAttempts = 0
         _playerError.value = null
         val item = DownloadItem(
             code = current.reel.code,
@@ -367,6 +393,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     fun playInline() {
         val current = _stage.value
         if (current !is Stage.Ready) return
+        streamAttempts = 0
         _playerError.value = null
         val item = DownloadItem(
             code = current.reel.code,
@@ -434,6 +461,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retryPlayback() {
+        streamAttempts = 0
         _playerError.value = null
         if (_playback.value?.streaming == true) refreshStream() else player.prepare()
     }

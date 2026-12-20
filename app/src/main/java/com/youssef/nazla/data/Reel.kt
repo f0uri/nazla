@@ -21,7 +21,13 @@ data class VideoVariant(
      * file that already carries its own sound, which is every other platform and most YouTube
      * answers.
      */
-    val audioUrl: String? = null
+    val audioUrl: String? = null,
+    /**
+     * The client that was asked for this link. YouTube's media servers hand the file to the
+     * client that asked for it, so the player and the downloader have to introduce themselves
+     * the same way or the link is refused.
+     */
+    val userAgent: String? = null
 ) {
     /** 101 is the highest progressive quality Instagram exposes; 102 and 103 are smaller. */
     val qualityLabel: String

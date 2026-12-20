@@ -68,6 +68,15 @@ class YtPoToken(context: Context) {
         }
     }
 
+    /**
+     * The token the media servers ask for, bound to this device's visitor id rather than to one
+     * video. It is what the file itself is fetched with, once the player request has answered.
+     */
+    suspend fun gvsToken(): String? {
+        val visitor = visitorData() ?: return null
+        return token(visitor)
+    }
+
     /** The visitor id YouTube handed this device, which its apps send back with each request. */
     suspend fun visitorData(): String? {
         val now = System.currentTimeMillis()
