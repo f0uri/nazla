@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -24,7 +25,8 @@ class MediaResolver {
     }
 
     private enum class Service {
-        SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED, PIN
+        SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED, PIN,
+        YT_PLAYER, YT_TV
     }
 
     /**
@@ -106,7 +108,16 @@ class MediaResolver {
     }
 
     private fun chain(target: Platform): List<Service> = when (target) {
-        Platform.YOUTUBE -> listOf(Service.GENDOWNLOAD)
+        // Every route at once, YouTube's own player first. The third-party services stay in
+        // the list as cheap second opinions, not as the thing the platform rests on.
+        Platform.YOUTUBE -> listOf(
+            Service.YT_PLAYER,
+            Service.YT_TV,
+            Service.GENDOWNLOAD,
+            Service.SAVEANYTHING,
+            Service.QUICKSAVE,
+            Service.LISTNR_BFF
+        )
         // listnr studio and quicksave are out of the Instagram chain: one 503s in 4-5 s,
         // the other takes 3 s against saveanything's 0.75 s. Quicksave stays for the
         // platforms where it is the only one that works.
@@ -144,17 +155,30 @@ class MediaResolver {
             )
         }
 
+        // A YouTube link with no video id in it cannot be answered by anyone, and asking six
+        // routes about it only wastes the wait.
+        if (target == Platform.YOUTUBE && youtubeId(page) == null) {
+            ResolveTrace.note("youtube: the link carries no video id")
+            throw ReelResolver.Failure.NotFound()
+        }
+
         // The two fastest candidates run together and the first real answer wins; the
-        // loser is cancelled. Nothing waits on the slowest link in the chain.
-        val raced = if (order.size >= 2) race(order[0], order[1], page, target) else null
-        val found = raced ?: run {
-            var hit: Found? = null
+        // loser is cancelled. Nothing waits on the slowest link in the chain. YouTube is the
+        // exception: its whole chain runs at once, because one route dying there used to take
+        // the whole platform down with it.
+        val raced = when {
+            target == Platform.YOUTUBE -> raceAll(order, page, target, YOUTUBE_BUDGET_MS)
+            order.size >= 2 -> race(order[0], order[1], page, target)
+            else -> null
+        }
+        var found = raced
+        if (found == null && target != Platform.YOUTUBE) {
             for (service in order) {
-                hit = runCatching { ask(service, page, target) }.getOrNull()
-                if (hit != null) break
+                found = runCatching { ask(service, page, target) }.getOrNull()
+                if (found != null) break
             }
-            hit
-        } ?: run {
+        }
+        val found0 = found ?: run {
             if (ResolveTrace.last.isBlank()) ResolveTrace.note("no service answered for " + target.name.lowercase())
             throw ReelResolver.Failure.Network()
         }
@@ -167,8 +191,8 @@ class MediaResolver {
             // id or a file name is never shown.
             title = titleOf(target),
             author = "",
-            thumbnail = found.thumbnail,
-            videos = listOf(VideoVariant(type = 101, url = found.url, height = found.height))
+            thumbnail = found0.thumbnail,
+            videos = listOf(VideoVariant(type = 101, url = found0.url, height = found0.height))
         )
     }
 
@@ -186,9 +210,113 @@ class MediaResolver {
             result
         }
 
+    /**
+     * Every route in the chain at once, each on its own, first real answer wins.
+     *
+     * The failure line is built from what each route actually said, so a screenshot answers
+     * "why" instead of showing only the last thing that went wrong.
+     */
+    private suspend fun raceAll(
+        order: List<Service>,
+        page: String,
+        target: Platform,
+        budgetMs: Long
+    ): Found? = coroutineScope {
+        val winner = CompletableDeferred<Found>()
+        val reasons = java.util.Collections.synchronizedMap(LinkedHashMap<String, String>())
+        val jobs = order.map { service ->
+            launch {
+                // A thread is reused across routes and resolves: drop whatever the last one
+                // left there, so this route is only ever credited with its own answer.
+                ResolveTrace.take()
+                val found = runCatching {
+                    withTimeout(SERVICE_CAP_MS) { ask(service, page, target) }
+                }.getOrNull()
+                if (found != null) {
+                    if (winner.isActive) winner.complete(found)
+                } else {
+                    val why = shortReason(ResolveTrace.take())
+                    reasons[label(service)] = why.ifBlank { "no answer" }
+                }
+            }
+        }
+        val result = withTimeoutOrNull(budgetMs) { winner.await() }
+        jobs.forEach { it.cancel() }
+        if (result == null) {
+            val line = order.joinToString(" · ") { label(it) + ": " + (reasons[label(it)] ?: "no answer") }
+            ResolveTrace.note("youtube: " + line.take(220))
+        }
+        result
+    }
+
+    /** What a route is called on the failure line: short enough to read on a card. */
+    private fun label(service: Service): String = when (service) {
+        Service.SAVEANYTHING -> "saveanything"
+        Service.STUDIO -> "studio"
+        Service.LISTNR_BFF -> "listnr"
+        Service.QUICKSAVE -> "quicksave"
+        Service.GENDOWNLOAD -> "gendownload"
+        Service.TIKWM -> "tikwm"
+        Service.FX -> "fxtwitter"
+        Service.EMBED -> "embed"
+        Service.PIN -> "pinterest"
+        Service.YT_PLAYER -> "player"
+        Service.YT_TV -> "player-tv"
+    }
+
+    /** A note as it appears on the card: the prefix is noise there, the cause is not. */
+    private fun shortReason(line: String): String = line
+        .removePrefix("text ")
+        .removePrefix("media ")
+        .removePrefix("redirect ")
+        .replace('\n', ' ')
+        .take(48)
+
     private companion object {
         /** How long the race may run before the rest of the chain takes over. */
         const val RACE_BUDGET_MS = 9000L
+
+        /**
+         * YouTube's budget. Its routes are all cheap and run together, so the wait is the
+         * fastest one, not the sum; this cap only decides when a silent chain is declared dead.
+         */
+        const val YOUTUBE_BUDGET_MS = 12000L
+
+        /** The most one route may take before the race stops counting on it. */
+        const val SERVICE_CAP_MS = 9000L
+
+        /** YouTube's own player endpoint, the same one its apps call. */
+        const val YT_PLAYER_URL =
+            "https://www.youtube.com/youtubei/v1/player?key=AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w"
+
+        /**
+         * The signed-out client the open-source extractors use. It answers with a
+         * progressive file (video and audio in one), needs no sign-in, and does not make the
+         * app run a page's script to sign its links.
+         */
+        val YT_VISION = YtClient(
+            name = "VISIONOS",
+            number = "101",
+            version = "1.02",
+            userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 " +
+                "(KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            fields = mapOf(
+                "deviceMake" to "Apple",
+                "deviceModel" to "RealityDevice17,1",
+                "osName" to "visionOS",
+                "osVersion" to "26.5.23O471"
+            )
+        )
+
+        /** A second, independent ask of the same endpoint, for when the first is throttled. */
+        val YT_TV = YtClient(
+            name = "TVHTML5",
+            number = "7",
+            version = "7.20260707.07.00",
+            userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold " +
+                "(unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
+            fields = emptyMap()
+        )
         const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -206,6 +334,22 @@ class MediaResolver {
         val height: Int = 0
     )
 
+    /** One YouTube client: the name, the version, and the headers that go with them. */
+    private class YtClient(
+        val name: String,
+        val number: String,
+        val version: String,
+        val userAgent: String,
+        val fields: Map<String, String>
+    ) {
+        fun json(): JSONObject = JSONObject()
+            .put("clientName", name)
+            .put("clientVersion", version)
+            .put("hl", "en")
+            .put("gl", "US")
+            .also { client -> fields.forEach { (key, value) -> client.put(key, value) } }
+    }
+
     private fun ask(service: Service, page: String, target: Platform): Found? = when (service) {
         Service.SAVEANYTHING -> saveanything(page, target)
         Service.STUDIO -> studio(page)
@@ -216,6 +360,8 @@ class MediaResolver {
         Service.FX -> fxtwitter(page)
         Service.EMBED -> embed(page)
         Service.PIN -> pinterestPin(page)
+        Service.YT_PLAYER -> ytPlayer(page, YT_VISION)
+        Service.YT_TV -> ytPlayer(page, YT_TV)
     }
 
     /** What the interface calls this platform. Never an id, never a caption. */
@@ -240,6 +386,100 @@ class MediaResolver {
         Platform.THREADS -> "threads"
         Platform.FACEBOOK -> "facebook"
         else -> "instagram"
+    }
+
+    /**
+     * The video id, from every address shape YouTube hands out: youtu.be, watch, shorts,
+     * embed, live. A link that carries none of them has nothing to fetch.
+     */
+    internal fun youtubeId(link: String): String? {
+        val url = link.trim()
+        val candidate = if (host(url) == "youtu.be") {
+            url.substringAfter("youtu.be/", "")
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+        } else {
+            Regex("[?&]v=([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
+                ?: Regex("/(?:shorts|embed|live|v)/([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
+        }
+        return candidate?.takeIf { Regex("^[A-Za-z0-9_-]{11}$").matches(it) }
+    }
+
+    /**
+     * YouTube's own player API, asked by the app from the phone.
+     *
+     * The platform used to lean on one third-party extractor, and when that service stopped
+     * answering YouTube stopped working. This route has no third party in it: the phone asks
+     * YouTube, and the answer carries a progressive mp4 (video and audio in one file), which
+     * is what a downloader that saves a single file needs.
+     */
+    private fun ytPlayer(page: String, client: YtClient): Found? {
+        val id = youtubeId(page) ?: run {
+            ResolveTrace.note("player: the link carries no video id")
+            return null
+        }
+        val body = JSONObject()
+            .put("context", JSONObject().put("client", client.json()))
+            .put("videoId", id)
+            .put("contentCheckOk", true)
+            .put("racyCheckOk", true)
+            .toString()
+        val headers = mapOf(
+            "X-YouTube-Client-Name" to client.number,
+            "X-YouTube-Client-Version" to client.version
+        )
+        val res = Http.post(
+            YT_PLAYER_URL + "&prettyPrint=false",
+            body,
+            "application/json",
+            headers,
+            timeoutMs = 6000,
+            userAgent = client.userAgent
+        ) ?: return null
+        val json = runCatching { JSONObject(res) }.getOrNull() ?: return null
+        val play = json.optJSONObject("playabilityStatus")
+        val status = play?.optString("status").orEmpty()
+        if (status != "OK") {
+            ResolveTrace.note("player: " + ytReason(status, play?.optString("reason").orEmpty()))
+            return null
+        }
+        // Only the progressive list is usable: an adaptive entry is video without sound.
+        val formats = json.optJSONObject("streamingData")?.optJSONArray("formats")
+        val candidates = ArrayList<Pair<String, Int>>()
+        if (formats != null) {
+            for (i in 0 until formats.length()) {
+                val item = formats.optJSONObject(i) ?: continue
+                val url = item.optString("url")
+                if (url.isEmpty()) continue
+                if (!item.optString("mimeType").startsWith("video/mp4")) continue
+                candidates.add(url to item.optInt("height", 0))
+            }
+        }
+        if (candidates.isEmpty()) {
+            ResolveTrace.note("player: no single-file mp4 offered")
+            return null
+        }
+        val thumbnail = json.optJSONObject("videoDetails")
+            ?.optJSONObject("thumbnail")
+            ?.optJSONArray("thumbnails")
+            ?.let { list -> if (list.length() > 0) list.optJSONObject(list.length() - 1)?.optString("url").orEmpty() else "" }
+            .orEmpty()
+        // Best first: the highest progressive file is the one worth saving.
+        for ((url, height) in candidates.sortedByDescending { it.second }) {
+            if (Http.downloads(url)) return Found(url, height = height, thumbnail = thumbnail)
+        }
+        return null
+    }
+
+    /** What YouTube's refusal means, in the few words that fit on the card. */
+    private fun ytReason(status: String, reason: String): String = when {
+        status == "LOGIN_REQUIRED" && reason.contains("bot", ignoreCase = true) -> "sign-in check"
+        status == "LOGIN_REQUIRED" -> "sign-in required"
+        status.startsWith("AGE") -> "age check"
+        status == "UNPLAYABLE" || status == "ERROR" -> "unavailable"
+        status.isBlank() -> "no answer"
+        else -> status.lowercase()
     }
 
     /**
@@ -640,11 +880,12 @@ internal object Http {
         body: String,
         contentType: String,
         extra: Map<String, String>,
-        timeoutMs: Int
+        timeoutMs: Int,
+        userAgent: String = UA
     ): String? = runCatching {
         val builder = okhttp3.Request.Builder().url(url)
         extra.forEach { (key, value) -> builder.header(key, value) }
-        builder.header("User-Agent", UA)
+        builder.header("User-Agent", userAgent)
         val request = builder
             .post(okhttp3.RequestBody.create(contentType.toMediaTypeOrNull(), body))
             .build()

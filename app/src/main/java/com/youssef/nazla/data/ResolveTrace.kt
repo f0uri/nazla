@@ -18,14 +18,26 @@ object ResolveTrace {
     var last: String = ""
         private set
 
+    /** What this thread's own route recorded, for a race that reports every route at once. */
+    private val mine = ThreadLocal<String>()
+
     fun note(line: String) {
         last = line
+        mine.set(line)
         // The card reads [last]; logcat is a debugging aid only, so a release build says nothing.
         if (BuildConfig.DEBUG) Log.i(TAG, line)
     }
 
+    /** The line this thread recorded since the last call, then forget it. */
+    fun take(): String {
+        val line = mine.get().orEmpty()
+        mine.remove()
+        return line
+    }
+
     fun clear() {
         last = ""
+        mine.remove()
     }
 
     /** The host of an address, for a line short enough to read on a card. */

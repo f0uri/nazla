@@ -90,4 +90,26 @@ class MediaResolverTest {
         )
         assertNull(media.firstLink("بلا رابط"))
     }
+
+    @Test
+    fun everyYouTubeAddressYieldsItsVideoId() {
+        // One id per shape YouTube hands out. The extractor is asked about the id, so a shape
+        // that is not read here is a link that fails before any service is called.
+        val id = "dQw4w9WgXcQ"
+        val links = listOf(
+            "https://youtu.be/dQw4w9WgXcQ",
+            "https://youtu.be/dQw4w9WgXcQ?si=abc123",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=42s",
+            "https://youtube.com/watch?app=desktop&v=dQw4w9WgXcQ",
+            "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+            "https://youtube.com/shorts/dQw4w9WgXcQ?feature=share",
+            "https://www.youtube.com/embed/dQw4w9WgXcQ",
+            "https://www.youtube.com/live/dQw4w9WgXcQ"
+        )
+        for (link in links) assertEquals(link, id, media.youtubeId(link))
+        assertNull(media.youtubeId("https://www.youtube.com/@someone"))
+        assertNull(media.youtubeId("https://youtu.be/"))
+        assertNull(media.youtubeId("https://youtu.be/tooshort"))
+    }
 }
