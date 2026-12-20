@@ -3,6 +3,9 @@ package com.youssef.nazla.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Base64
 
 /**
@@ -10,6 +13,9 @@ import java.util.Base64
  * whole token route is dead if this reads it wrong, so the shapes it can arrive in are pinned
  * here rather than discovered on his phone.
  */
+// org.json is the platform's own: on a bare JVM it is a stub, so the real one comes from Robolectric.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class YtChallengeTest {
 
     /** The service's scrambling run backwards: text, every byte lowered by 97, then base64. */
