@@ -8,7 +8,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.youssef.nazla.BuildConfig
 import com.youssef.nazla.data.DownloadItem
 import com.youssef.nazla.data.Durations
@@ -48,7 +51,13 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         data object Idle : Stage
         data object Resolving : Stage
         data class Ready(val reel: Reel, val variant: VideoVariant) : Stage
-        data class Saving(val percent: Int, val written: Long, val total: Long) : Stage
+        data class Saving(
+            val percent: Int,
+            val written: Long,
+            val total: Long,
+            /** True while the picture and the sound are being put back together. */
+            val merging: Boolean = false
+        ) : Stage
         data class Saved(val item: DownloadItem) : Stage
         data class Failed(val key: String) : Stage
     }
@@ -287,14 +296,36 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val item = playbackItem(current)
-        player.setMediaItem(MediaItem.fromUri(item.uri))
-        player.prepare()
+        setStream(current.variant)
         player.playWhenReady = false
         player.volume = if (_muted.value) 0f else 1f
         _playback.value = Playback(
             item, streaming = true, playing = false, buffering = true,
             positionMs = 0L, durationMs = 0L
         )
+    }
+
+    /**
+     * Hands the player the stream, or both streams when YouTube sent the picture and the sound
+     * apart. ExoPlayer merges them live, so the preview keeps its sound before anything is saved.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun setStream(variant: VideoVariant) {
+        val sound = variant.audioUrl
+        if (sound.isNullOrEmpty()) {
+            player.setMediaItem(MediaItem.fromUri(variant.url))
+        } else {
+            val factory = ProgressiveMediaSource.Factory(
+                DefaultDataSource.Factory(getApplication<Application>())
+            )
+            player.setMediaSource(
+                MergingMediaSource(
+                    factory.createMediaSource(MediaItem.fromUri(variant.url)),
+                    factory.createMediaSource(MediaItem.fromUri(sound))
+                )
+            )
+        }
+        player.prepare()
     }
 
     private fun playbackItem(current: Stage.Ready): DownloadItem = DownloadItem(
@@ -325,8 +356,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             thumbnail = current.reel.thumbnail,
             sourceUrl = current.reel.pageUrl
         )
-        player.setMediaItem(MediaItem.fromUri(item.uri))
-        player.prepare()
+        setStream(current.variant)
         player.playWhenReady = true
         player.volume = if (_muted.value) 0f else 1f
         _playback.value = Playback(item, streaming = true, playing = true, buffering = true, positionMs = 0L, durationMs = 0L)
@@ -349,8 +379,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
             thumbnail = current.reel.thumbnail,
             sourceUrl = current.reel.pageUrl
         )
-        player.setMediaItem(MediaItem.fromUri(item.uri))
-        player.prepare()
+        setStream(current.variant)
         player.playWhenReady = true
         player.volume = if (_muted.value) 0f else 1f
         _playback.value = Playback(item, streaming = true, playing = true, buffering = true, positionMs = 0L, durationMs = 0L)
@@ -394,8 +423,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                     ?: fresh.best
                     ?: fresh.videos.firstOrNull()
                 if (variant != null) {
-                    player.setMediaItem(MediaItem.fromUri(variant.url))
-                    player.prepare()
+                    setStream(variant)
                     player.seekTo(at)
                     player.playWhenReady = wasPlaying
                     _playback.value = _playback.value?.copy(item = _playback.value!!.item.copy(uri = variant.url))
@@ -427,9 +455,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                     ?: fresh.best
                     ?: fresh.videos.firstOrNull()
                     ?: throw IllegalStateException("no variant")
-                val item = downloader.download(fresh, variant) { written, total ->
+                val item = downloader.download(fresh, variant) { written, total, merging ->
                     val percent = if (total > 0) ((written * 100) / total).toInt().coerceIn(0, 100) else 0
-                    _stage.value = Stage.Saving(percent, written, total)
+                    _stage.value = Stage.Saving(percent, written, total, merging)
                 }
                 // The frame comes from the file that was just written, always. The service's
                 // own poster is a signed CDN link: it stops loading, and the row it belonged to

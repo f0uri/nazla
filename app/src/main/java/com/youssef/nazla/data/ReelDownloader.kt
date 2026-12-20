@@ -9,110 +9,247 @@ import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Streams the resolved MP4 into Movies/Nazla.
+ * Streams the resolved file into Movies/Nazla.
  * Android 10 and up: MediaStore, no storage permission.
  * Android 8 and 9: a plain file in the public Movies folder.
+ *
+ * YouTube sometimes hands over the picture and the sound as two files. Those are fetched into
+ * the cache, put back together without re-encoding, and the result is what lands in Movies.
  */
 class ReelDownloader(private val context: Context) {
 
+    /**
+     * [onProgress] gets the bytes written so far, the total when the service said it, and
+     * whether the merge step is running - the card says which of the two is happening.
+     */
     suspend fun download(
         reel: Reel,
         variant: VideoVariant,
-        onProgress: (Long, Long) -> Unit
+        onProgress: (Long, Long, Boolean) -> Unit
     ): DownloadItem = withContext(Dispatchers.IO) {
-        val name = "nazla-${reel.code}-${System.currentTimeMillis()}.mp4"
-        val connection = (URL(variant.url).openConnection() as HttpURLConnection).apply {
+        val sound = variant.audioUrl
+        if (sound.isNullOrEmpty()) {
+            val connection = open(variant.url, "video")
+            try {
+                saveStream(reel, variant, connection, onProgress)
+            } finally {
+                connection.disconnect()
+            }
+        } else {
+            saveMerged(reel, variant, sound, onProgress)
+        }
+    }
+
+    /** One file that already carries its own sound: straight from the service into Movies. */
+    private fun saveStream(
+        reel: Reel,
+        variant: VideoVariant,
+        connection: HttpURLConnection,
+        onProgress: (Long, Long, Boolean) -> Unit
+    ): DownloadItem {
+        val total = connection.contentLengthLong
+        val target = target(name(reel))
+        var written = 0L
+        try {
+            output(target).use { output ->
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(CHUNK)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        written += read
+                        onProgress(written, total, false)
+                    }
+                }
+            }
+            finish(target)
+        } catch (error: Throwable) {
+            discard(target)
+            throw error
+        }
+        return item(reel, variant, target, written)
+    }
+
+    /**
+     * Two files, one video: fetch both, merge them without touching the codecs, save the result.
+     * Every step that can fail says which step it was on the card.
+     */
+    private fun saveMerged(
+        reel: Reel,
+        variant: VideoVariant,
+        soundUrl: String,
+        onProgress: (Long, Long, Boolean) -> Unit
+    ): DownloadItem {
+        val work = File(context.cacheDir, "merge-" + System.currentTimeMillis())
+        if (!work.mkdirs()) {
+            ResolveTrace.note("download: no work folder")
+            throw IllegalStateException("no work folder")
+        }
+        try {
+            val pictureFile = File(work, "picture.mp4")
+            val soundFile = File(work, "sound.m4a")
+            val merged = File(work, "merged.mp4")
+
+            val picture = open(variant.url, "video")
+            var sound: HttpURLConnection? = null
+            var written = 0L
+            try {
+                val opened = open(soundUrl, "audio")
+                sound = opened
+                val total = picture.contentLengthLong.coerceAtLeast(0L) +
+                    opened.contentLengthLong.coerceAtLeast(0L)
+                written += fetch(picture, pictureFile, written, total, onProgress)
+                written += fetch(opened, soundFile, written, total, onProgress)
+                mergeStep(pictureFile, soundFile, merged, total, onProgress)
+            } finally {
+                runCatching { picture.disconnect() }
+                runCatching { sound?.disconnect() }
+            }
+
+            val target = target(name(reel))
+            var saved = 0L
+            try {
+                output(target).use { output ->
+                    merged.inputStream().use { input -> saved = input.copyTo(output, CHUNK) }
+                }
+                finish(target)
+            } catch (error: Throwable) {
+                discard(target)
+                throw error
+            }
+            return item(reel, variant, target, saved)
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    /** Puts the two files back together, and says so on the card while it runs. */
+    private fun mergeStep(
+        picture: File,
+        sound: File,
+        merged: File,
+        total: Long,
+        onProgress: (Long, Long, Boolean) -> Unit
+    ) {
+        try {
+            Muxer.merge(picture, sound, merged) { fraction ->
+                val at = (total * (0.9f + 0.1f * fraction)).toLong()
+                onProgress(at.coerceAtMost(total), total, true)
+            }
+        } catch (error: Throwable) {
+            ResolveTrace.note("download: merge " + ResolveTrace.why(error))
+            throw error
+        }
+    }
+
+    /** Copies one response into a file, keeping the running total across both downloads. */
+    private fun fetch(
+        connection: HttpURLConnection,
+        into: File,
+        alreadyWritten: Long,
+        total: Long,
+        onProgress: (Long, Long, Boolean) -> Unit
+    ): Long {
+        var written = 0L
+        into.outputStream().use { output ->
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(CHUNK)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    output.write(buffer, 0, read)
+                    written += read
+                    onProgress(alreadyWritten + written, total, false)
+                }
+            }
+        }
+        return written
+    }
+
+    private fun open(url: String, step: String): HttpURLConnection {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
             readTimeout = 30000
             setRequestProperty("User-Agent", "Nazla/1.0 (Android)")
         }
-        try {
-            if (connection.responseCode !in 200..299) {
-                ResolveTrace.note(
-                    "download " + ResolveTrace.host(variant.url) + " HTTP " + connection.responseCode
-                )
-                throw IllegalStateException("HTTP ${connection.responseCode}")
-            }
-            val total = connection.contentLengthLong
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, name)
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(
-                        MediaStore.Video.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_MOVIES + File.separator + "Nazla"
-                    )
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
-                }
-                val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val uri = context.contentResolver.insert(collection, values)
-                    ?: throw IllegalStateException("insert failed")
-                var written = 0L
-                context.contentResolver.openOutputStream(uri)?.use { output ->
-                    connection.inputStream.use { input ->
-                        val buffer = ByteArray(128 * 1024)
-                        var read: Int
-                        while (input.read(buffer).also { read = it } > 0) {
-                            output.write(buffer, 0, read)
-                            written += read
-                            onProgress(written, total)
-                        }
-                    }
-                } ?: throw IllegalStateException("no stream")
-                values.clear()
-                values.put(MediaStore.Video.Media.IS_PENDING, 0)
-                context.contentResolver.update(uri, values, null, null)
-                DownloadItem(
-                    code = reel.code,
-                    title = reel.title,
-                    author = reel.author,
-                    path = "Movies/Nazla/$name",
-                    uri = uri.toString(),
-                    sizeBytes = written,
-                    savedAt = System.currentTimeMillis(),
-                    thumbnail = reel.thumbnail,
-                    quality = variant.qualityLabel,
-                    sourceUrl = reel.pageUrl
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                val dir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                    "Nazla"
-                )
-                if (!dir.exists()) dir.mkdirs()
-                val file = File(dir, name)
-                var written = 0L
-                file.outputStream().use { output ->
-                    connection.inputStream.use { input ->
-                        val buffer = ByteArray(128 * 1024)
-                        var read: Int
-                        while (input.read(buffer).also { read = it } > 0) {
-                            output.write(buffer, 0, read)
-                            written += read
-                            onProgress(written, total)
-                        }
-                    }
-                }
-                DownloadItem(
-                    code = reel.code,
-                    title = reel.title,
-                    author = reel.author,
-                    path = file.absolutePath,
-                    uri = Uri.fromFile(file).toString(),
-                    sizeBytes = written,
-                    savedAt = System.currentTimeMillis(),
-                    thumbnail = reel.thumbnail,
-                    quality = variant.qualityLabel,
-                    sourceUrl = reel.pageUrl
-                )
-            }
-        } finally {
+        connection.connect()
+        if (connection.responseCode !in 200..299) {
+            ResolveTrace.note("download: $step HTTP " + connection.responseCode)
             connection.disconnect()
+            throw IllegalStateException("HTTP ${connection.responseCode}")
         }
+        return connection
+    }
+
+    private fun name(reel: Reel): String =
+        "nazla-${reel.code}-${System.currentTimeMillis()}.mp4"
+
+    private fun item(reel: Reel, variant: VideoVariant, target: Target, size: Long): DownloadItem =
+        DownloadItem(
+            code = reel.code,
+            title = reel.title,
+            author = reel.author,
+            path = target.path,
+            uri = target.uri?.toString() ?: Uri.fromFile(checkNotNull(target.file)).toString(),
+            sizeBytes = size,
+            savedAt = System.currentTimeMillis(),
+            thumbnail = reel.thumbnail,
+            quality = variant.qualityLabel,
+            sourceUrl = reel.pageUrl
+        )
+
+    /** Where the finished file goes: MediaStore on Android 10, a public file before that. */
+    private class Target(val uri: Uri?, val file: File?, val path: String)
+
+    private fun target(name: String): Target =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, name)
+                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(
+                    MediaStore.Video.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_MOVIES + File.separator + "Nazla"
+                )
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val uri = context.contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("insert failed")
+            Target(uri, null, "Movies/Nazla/$name")
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                "Nazla"
+            )
+            if (!dir.exists()) dir.mkdirs()
+            val file = File(dir, name)
+            Target(null, file, file.absolutePath)
+        }
+
+    private fun output(target: Target): OutputStream =
+        target.uri?.let { context.contentResolver.openOutputStream(it) }
+            ?: target.file?.outputStream()
+            ?: throw IllegalStateException("no stream")
+
+    private fun finish(target: Target) {
+        val uri = target.uri ?: return
+        val values = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+        context.contentResolver.update(uri, values, null, null)
+    }
+
+    private fun discard(target: Target) {
+        target.uri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+        target.file?.let { file -> runCatching { file.delete() } }
+    }
+
+    private companion object {
+        const val CHUNK = 128 * 1024
     }
 }

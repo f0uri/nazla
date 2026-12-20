@@ -199,7 +199,14 @@ class MediaResolver(private val attest: YtPoToken? = null) {
             title = titleOf(target),
             author = "",
             thumbnail = found0.thumbnail,
-            videos = listOf(VideoVariant(type = 101, url = found0.url, height = found0.height))
+            videos = listOf(
+                VideoVariant(
+                    type = 101,
+                    url = found0.url,
+                    height = found0.height,
+                    audioUrl = found0.audioUrl
+                )
+            )
         )
     }
 
@@ -382,7 +389,9 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         val title: String = "",
         val author: String = "",
         val thumbnail: String = "",
-        val height: Int = 0
+        val height: Int = 0,
+        /** The sound, when the service sent it as a second file that still has to be merged. */
+        val audioUrl: String? = null
     )
 
     /** One YouTube client: the name, the version, and the headers that go with them. */
@@ -523,8 +532,9 @@ class MediaResolver(private val attest: YtPoToken? = null) {
             ResolveTrace.note("$tag: " + told)
             return null
         }
-        // Only the progressive list is usable: an adaptive entry is video without sound.
-        val formats = json.optJSONObject("streamingData")?.optJSONArray("formats")
+        // The single-file list first: one download, one file, nothing to put together.
+        val streaming = json.optJSONObject("streamingData")
+        val formats = streaming?.optJSONArray("formats")
         val candidates = ArrayList<Pair<String, Int>>()
         if (formats != null) {
             for (i in 0 until formats.length()) {
@@ -535,19 +545,33 @@ class MediaResolver(private val attest: YtPoToken? = null) {
                 candidates.add(url to item.optInt("height", 0))
             }
         }
-        if (candidates.isEmpty()) {
-            ResolveTrace.note("$tag: no single-file mp4 offered")
-            return null
-        }
         val thumbnail = json.optJSONObject("videoDetails")
             ?.optJSONObject("thumbnail")
             ?.optJSONArray("thumbnails")
             ?.let { list -> if (list.length() > 0) list.optJSONObject(list.length() - 1)?.optString("url").orEmpty() else "" }
             .orEmpty()
-        // Best first: the highest progressive file is the one worth saving.
+
+        // YouTube now often hands the phone the picture and the sound as two streams instead of
+        // one file. When those carry a taller picture than the single file, they are worth the
+        // merge: that is how 720p and 1080p became reachable at all.
+        val single = candidates.maxByOrNull { it.second }
+        val apart = YtStreams.adaptive(streaming)
+        if (apart != null && (single == null || apart.height > single.second)) {
+            if (Http.downloads(apart.video) && Http.downloads(apart.audio)) {
+                return Found(
+                    apart.video,
+                    height = apart.height,
+                    thumbnail = thumbnail,
+                    audioUrl = apart.audio
+                )
+            }
+        }
+
+        // Best first: the highest single file is the one worth saving.
         for ((url, height) in candidates.sortedByDescending { it.second }) {
             if (Http.downloads(url)) return Found(url, height = height, thumbnail = thumbnail)
         }
+        ResolveTrace.note("$tag: no mp4 offered")
         return null
     }
 

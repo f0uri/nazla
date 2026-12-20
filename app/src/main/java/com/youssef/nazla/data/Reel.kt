@@ -12,7 +12,17 @@ data class Reel(
     val best: VideoVariant? get() = videos.minByOrNull { it.type }
 }
 
-data class VideoVariant(val type: Int, val url: String, val height: Int) {
+data class VideoVariant(
+    val type: Int,
+    val url: String,
+    val height: Int,
+    /**
+     * The sound, when the service sends the picture and the sound as two files. Null for every
+     * file that already carries its own sound, which is every other platform and most YouTube
+     * answers.
+     */
+    val audioUrl: String? = null
+) {
     /** 101 is the highest progressive quality Instagram exposes; 102 and 103 are smaller. */
     val qualityLabel: String
         get() = when {

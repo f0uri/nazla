@@ -409,7 +409,7 @@ private fun StatusSaving(saving: NazlaViewModel.Stage.Saving, onCancel: () -> Un
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = s.stateSaving,
+                    text = if (saving.merging) s.stateMerging else s.stateSaving,
                     color = p.label,
                     style = NazlaType.body,
                     modifier = Modifier.weight(1f)
