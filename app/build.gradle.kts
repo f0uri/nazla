@@ -20,8 +20,8 @@ android {
         applicationId = "com.youssef.nazla"
         minSdk = 26
         targetSdk = 36
-        versionCode = 44
-        versionName = "1.6.32"
+        versionCode = 45
+        versionName = "1.6.33"
         // The update check talks to the GitHub release API. The property exists so a
         // test build can point at a local endpoint when the machine has no network.
         val updateUrl = (project.findProperty("updateUrl") as String?)
@@ -144,6 +144,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.exoplayer)
     implementation(libs.media3ui)
+    implementation(libs.media3okhttp)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 

@@ -9,7 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -332,9 +332,11 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun setStream(variant: VideoVariant) {
-        // YouTube's media servers hand the file to the client that asked for it, so the player
-        // introduces itself with that client's own user agent, exactly as the request did.
-        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+        // The file is fetched with the app's own HTTP client - the one that asked YouTube for
+        // the link and then checked that it starts downloading. The media host signs a link for
+        // the address that asked for it, and ExoPlayer's own connection left from a different
+        // one on his carrier, which is the 403 the card showed.
+        val http = OkHttpDataSource.Factory(Http.client)
         if (!variant.userAgent.isNullOrEmpty()) http.setUserAgent(variant.userAgent)
         val factory = ProgressiveMediaSource.Factory(
             DefaultDataSource.Factory(getApplication<Application>(), http)
