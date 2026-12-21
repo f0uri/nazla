@@ -86,13 +86,18 @@ jobs:
       - name: Lower the YouTube engine's class-file version
         run: |
           # Maven rate-limits cold runners; a 429 is retried rather than failing the build.
-          for attempt in 1 2 3; do
-            gradle :app:checkDebugDuplicateClasses --no-daemon > /tmp/resolve.log 2>&1 && break
-            echo "attempt $attempt hit a wall, retrying in 45s"
-            sleep 45
-          done
+          resolve() {
+            for attempt in 1 2 3 4 5; do
+              gradle :app:checkDebugDuplicateClasses --no-daemon > /tmp/resolve.log 2>&1 && return 0
+              echo "attempt $attempt hit a wall, retrying in 45s"
+              sleep 45
+            done
+            cat /tmp/resolve.log
+            return 1
+          }
+          resolve
           python3 .github/lower-class-versions.py
-          gradle :app:checkDebugDuplicateClasses --no-daemon
+          resolve
 
       # The unit-test runtime pulls Robolectric's large jars; Maven rate-limits cold
       # runners, so a 429 is retried rather than failing the build.
