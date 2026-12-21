@@ -10,9 +10,7 @@ import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
-import org.schabi.newpipe.extractor.services.youtube.PoTokenProvider
-import org.schabi.newpipe.extractor.services.youtube.PoTokenResult
-import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
+import org.schabi.newpipe.extractor.services.youtube.YoutubePoTokenResult
 import org.schabi.newpipe.extractor.services.youtube.sabr.YoutubeSabrInfo
 import org.schabi.newpipe.extractor.stream.Stream
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -52,12 +50,12 @@ class YtNewPipe(private val tokens: YtPoToken?) {
         // YouTube's newer answers carry a streaming session and no per-format addresses. When
         // one is attached, the addresses below are empty by design and the segments are what
         // this app has to fetch.
-        val whole = info.videoOnlyStreams + info.videoStreams
-        val session = whole.firstOrNull {
+        val sessionStreams = info.videoOnlyStreams + info.videoStreams
+        val session = sessionStreams.firstOrNull {
             runCatching { it.deliveryMethodInfo }.getOrNull() is YoutubeSabrInfo
         }
         if (session != null) {
-            val height = whole.maxOfOrNull { it.itagItem?.height ?: 0 } ?: 0
+            val height = sessionStreams.maxOfOrNull { it.itagItem?.height ?: 0 } ?: 0
             ResolveTrace.note("newpipe: streaming session, " + height + "p")
             return@withContext Pick("", height, null, sabr = true)
         }
@@ -104,22 +102,23 @@ class YtNewPipe(private val tokens: YtPoToken?) {
         }.onFailure { ResolveTrace.note("newpipe: init " + ResolveTrace.why(it)) }
 
         val minter = tokens ?: return
+        // The extractor asks for a proof of origin by video id and gets back what it needs:
+        // who is asking, the client version, and the token itself. The token is made on the
+        // phone, in the same place this app has always made one.
         runCatching {
-            YoutubeStreamExtractor.setPoTokenProvider(
-                PoTokenProvider { videoId ->
-                    runCatching {
-                        runBlocking {
-                            val visitor = minter.visitorData()
-                            val player = minter.token(videoId)
-                            if (visitor == null || player == null) {
-                                null
-                            } else {
-                                PoTokenResult(visitor, player, minter.token(visitor))
-                            }
+            NewPipe.setYoutubePoTokenResolver { videoId ->
+                runCatching {
+                    runBlocking {
+                        val visitor = minter.visitorData()
+                        val player = minter.token(videoId)
+                        if (visitor == null || player == null) {
+                            null
+                        } else {
+                            YoutubePoTokenResult(visitor, minter.clientVersion(), player)
                         }
-                    }.getOrNull()
-                }
-            )
+                    }
+                }.getOrNull()
+            }
         }.onFailure { ResolveTrace.note("newpipe: token " + ResolveTrace.why(it)) }
     }
 

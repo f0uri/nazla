@@ -78,6 +78,9 @@ class YtPoToken(context: Context) {
     }
 
     /** The visitor id YouTube handed this device, which its apps send back with each request. */
+    /** The web client version the tokens are minted against. */
+    fun clientVersion(): String = VISITOR_CLIENT_VERSION
+
     suspend fun visitorData(): String? {
         val now = System.currentTimeMillis()
         visitor?.let { if (now < visitorExpiry) return it }
