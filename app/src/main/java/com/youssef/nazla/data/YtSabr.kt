@@ -194,7 +194,7 @@ internal object YtSabr {
                         val fresh = when {
                             !mine -> false
                             init -> !wroteInit
-                            sequence >= 0 -> writtenSequences.add(sequence)
+                            sequence >= 0L -> writtenSequences.add(sequence)
                             else -> true
                         }
                         if (segment.isComplete && fresh) {
