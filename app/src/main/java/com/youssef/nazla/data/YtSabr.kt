@@ -48,12 +48,15 @@ internal object YtSabr {
         val formats = runCatching {
             session.formats as List<YoutubeSabrInfo.Format>
         }.getOrNull().orEmpty()
-        val pictureFormat = formats
+        // H.264 first: it is the one codec every phone decodes. YouTube also serves AV1 and
+        // VP9 here, and a phone without that decoder opens the file and shows nothing at all.
+        val pictures = formats
             .filter { it.isVideo && it.mimeType.orEmpty().startsWith("video/mp4") }
+            .sortedBy { rank(it) }
+        val pictureFormat = pictures
             .let { list ->
-                // The tallest that is not above what was promised, else the tallest there is.
-                list.filter { it.height in 1..wantedHeight }.maxByOrNull { it.height }
-                    ?: list.maxByOrNull { it.height }
+                list.filter { it.height in 1..wantedHeight }.minByOrNull { rank(it) * 10000 + (wantedHeight - it.height) }
+                    ?: list.minByOrNull { rank(it) * 10000 - it.height }
             } ?: run {
             ResolveTrace.note("sabr: no picture format")
             return@withContext null
@@ -84,6 +87,10 @@ internal object YtSabr {
             ResolveTrace.note("sabr: picture empty")
             return@withContext null
         }
+        if (!playable(picture)) {
+            ResolveTrace.note("sabr: picture is not a video file")
+            return@withContext null
+        }
         if (sound != null && soundFormat != null) {
             val soundBytes = pull(session, soundFormat, sound, poToken) { step(it) }
             if (soundBytes <= 0L) {
@@ -92,6 +99,26 @@ internal object YtSabr {
             }
         }
         Done(pictureFormat.height, moved)
+    }
+
+    /** A file the phone can open: a real mp4 header, and enough bytes to be a picture. */
+    fun playable(file: File): Boolean = runCatching {
+        if (!file.exists() || file.length() < 100_000L) return false
+        val head = ByteArray(12)
+        file.inputStream().use { it.read(head) }
+        String(head, 4, 4, Charsets.US_ASCII) == "ftyp"
+    }.getOrDefault(false)
+
+    /** How willing this app is to hand a codec to the phone: 0 is the safest. */
+    private fun rank(format: YoutubeSabrInfo.Format): Int {
+        val codec = runCatching { format.toItagItem().codec.orEmpty().lowercase() }.getOrDefault("")
+        return when {
+            codec.startsWith("avc") -> 0
+            codec.startsWith("vp9") || codec.startsWith("vp09") -> 1
+            codec.startsWith("av01") || codec.startsWith("av1") -> 2
+            codec.isEmpty() -> 1
+            else -> 3
+        }
     }
 
     /** The session YouTube attached to one of the video's streams, if it sent one at all. */
@@ -135,6 +162,12 @@ internal object YtSabr {
         // is given up on, because opening a fresh connection straight away is what a
         // throttling carrier reacts to.
         var drops = 0
+        // A session repeats itself: the init segment comes back with every request, and a
+        // position asked for twice brings the same media again. Writing either twice makes a
+        // file that opens and plays nothing, so each piece is written once, in the order the
+        // session numbered it.
+        var wroteInit = false
+        val writtenSequences = HashSet<Long>()
         FileOutputStream(into).use { sink ->
             while (requests < MAX_REQUESTS) {
                 if (length > 0 && written >= length * 99 / 100) break
@@ -153,7 +186,19 @@ internal object YtSabr {
                 val before = written
                 val result = try {
                     session.requestOnce(request) { segment ->
-                        if (segment.isComplete) {
+                        val header = runCatching { segment.header }.getOrNull()
+                        val itag = runCatching { header?.itag ?: -1 }.getOrDefault(-1)
+                        val mine = itag == -1 || itag == format.itag
+                        val init = runCatching { header?.isInitSegment == true }.getOrDefault(false)
+                        val sequence = runCatching { header?.sequenceNumber ?: -1L }.getOrDefault(-1L)
+                        val fresh = when {
+                            !mine -> false
+                            init -> !wroteInit
+                            sequence >= 0 -> writtenSequences.add(sequence)
+                            else -> true
+                        }
+                        if (segment.isComplete && fresh) {
+                            if (init) wroteInit = true
                             val copied = runCatching {
                                 segment.openStream().use { input ->
                                     val buffer = ByteArray(64 * 1024)

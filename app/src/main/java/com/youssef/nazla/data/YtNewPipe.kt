@@ -65,9 +65,11 @@ class YtNewPipe(private val tokens: YtPoToken?) {
         val sound = info.audioStreams
             .filter { it.format?.mimeType?.startsWith("audio/mp4") == true }
             .maxByOrNull { it.itagItem?.bitrate ?: 0 }
+        // H.264 first: it is the one codec every phone decodes. A taller AV1 stream would
+        // open in the player and show nothing.
         val picture = info.videoOnlyStreams
             .filter { it.format?.mimeType?.startsWith("video/mp4") == true }
-            .maxByOrNull { it.itagItem?.height ?: 0 }
+            .maxByOrNull { (it.itagItem?.height ?: 0) - codecRank(it) * 10000 }
         if (picture != null && sound != null) {
             val videoUrl = address(picture)
             val audioUrl = address(sound)
@@ -87,6 +89,18 @@ class YtNewPipe(private val tokens: YtPoToken?) {
         }
         ResolveTrace.note("newpipe: no mp4 offered")
         null
+    }
+
+    /** 0 for the codec every phone decodes, higher for the ones some phones cannot. */
+    private fun codecRank(stream: Stream): Int {
+        val codec = runCatching { stream.itagItem?.codec.orEmpty().lowercase() }.getOrDefault("")
+        return when {
+            codec.startsWith("avc") -> 0
+            codec.startsWith("vp9") || codec.startsWith("vp09") -> 1
+            codec.startsWith("av01") || codec.startsWith("av1") -> 2
+            codec.isEmpty() -> 1
+            else -> 3
+        }
     }
 
     /** The address of a stream, which the extractor may only work out when asked for it. */

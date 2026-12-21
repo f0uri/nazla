@@ -414,8 +414,10 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                 playLocal(playbackItem(current), file)
             } catch (e: Exception) {
                 preparing = false
-                // The downloader already named the step that failed; only speak when it did not.
-                if (!ResolveTrace.last.startsWith("download")) {
+                // The downloader and the session already named the step that failed; only
+                // speak when neither did.
+                val said = ResolveTrace.last
+                if (!said.startsWith("download") && !said.startsWith("sabr")) {
                     ResolveTrace.note("preview " + ResolveTrace.why(e))
                 }
                 _playback.value = null

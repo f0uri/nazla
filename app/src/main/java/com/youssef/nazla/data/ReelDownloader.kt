@@ -99,6 +99,12 @@ class ReelDownloader(private val context: Context) {
                         throw IllegalStateException("session empty")
                     }
                     mergeStep(pictureFile, soundFile, part, done.bytes, onProgress)
+                    if (!YtSabr.playable(part)) {
+                        // The merge finished but the result is not a video: say so here, rather
+                        // than let the player open a file that shows a black screen at 0:00.
+                        ResolveTrace.note("sabr: merged file is not playable")
+                        throw IllegalStateException("sabr merged")
+                    }
                 } finally {
                     work.deleteRecursively()
                 }
