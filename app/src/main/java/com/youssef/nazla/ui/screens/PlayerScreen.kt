@@ -281,6 +281,19 @@ fun PlayerScreen(vm: NazlaViewModel) {
                         fontFamily = NazlaFonts,
                         textAlign = TextAlign.Center
                     )
+                    // The step that failed, in one small line, so a screenshot answers the
+                    // question instead of another round of guessing.
+                    val trace = com.youssef.nazla.data.ResolveTrace.last
+                    if (trace.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = trace,
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                            fontFamily = NazlaFonts,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     PressableBox(
                         onClick = vm::retryPlayback,

@@ -8,9 +8,9 @@ import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Response
 import java.io.File
 import java.io.OutputStream
-import java.net.HttpURLConnection
 import java.net.URL
 
 /**
@@ -22,6 +22,9 @@ import java.net.URL
  * the cache, put back together without re-encoding, and the result is what lands in Movies.
  * The same cache file is what the player opens, so a YouTube preview never asks the media host
  * for a second connection - that second connection is what the host was refusing.
+ *
+ * Every media request goes through the app's own HTTP client, pinned to the address family the
+ * player request used: YouTube signs a link for the address that asked for it.
  */
 class ReelDownloader(private val context: Context) {
 
@@ -40,11 +43,11 @@ class ReelDownloader(private val context: Context) {
         }
         val sound = variant.audioUrl
         if (sound.isNullOrEmpty()) {
-            val connection = open(variant.url, "video", variant.userAgent)
+            val response = open(variant.url, "video", variant.userAgent)
             try {
-                saveStream(reel, variant, connection, onProgress)
+                saveStream(reel, variant, response, onProgress)
             } finally {
-                connection.disconnect()
+                response.close()
             }
         } else {
             saveMerged(reel, variant, sound, onProgress)
@@ -72,12 +75,12 @@ class ReelDownloader(private val context: Context) {
         try {
             val sound = variant.audioUrl
             if (sound.isNullOrEmpty()) {
-                val connection = open(variant.url, "video", variant.userAgent)
+                val response = open(variant.url, "video", variant.userAgent)
                 try {
-                    val total = connection.contentLengthLong
+                    val total = response.body?.contentLength() ?: -1L
                     var written = 0L
                     part.outputStream().use { output ->
-                        connection.inputStream.use { input ->
+                        response.body?.byteStream()?.use { input ->
                             val buffer = ByteArray(CHUNK)
                             while (true) {
                                 val read = input.read(buffer)
@@ -89,7 +92,7 @@ class ReelDownloader(private val context: Context) {
                         }
                     }
                 } finally {
-                    connection.disconnect()
+                    response.close()
                 }
             } else {
                 val work = File(dir, "work-${System.currentTimeMillis()}")
@@ -98,19 +101,19 @@ class ReelDownloader(private val context: Context) {
                     val pictureFile = File(work, "picture.mp4")
                     val soundFile = File(work, "sound.m4a")
                     val picture = open(variant.url, "video", variant.userAgent)
-                    var soundConnection: HttpURLConnection? = null
+                    var soundResponse: Response? = null
                     try {
                         val opened = open(sound, "audio", variant.userAgent)
-                        soundConnection = opened
-                        val total = picture.contentLengthLong.coerceAtLeast(0L) +
-                            opened.contentLengthLong.coerceAtLeast(0L)
+                        soundResponse = opened
+                        val total = (picture.body?.contentLength() ?: 0L).coerceAtLeast(0L) +
+                            (opened.body?.contentLength() ?: 0L).coerceAtLeast(0L)
                         var written = 0L
                         written += fetch(picture, pictureFile, written, total, onProgress)
                         written += fetch(opened, soundFile, written, total, onProgress)
                         mergeStep(pictureFile, soundFile, part, total, onProgress)
                     } finally {
-                        runCatching { picture.disconnect() }
-                        runCatching { soundConnection?.disconnect() }
+                        runCatching { picture.close() }
+                        runCatching { soundResponse?.close() }
                     }
                 } finally {
                     work.deleteRecursively()
@@ -132,15 +135,15 @@ class ReelDownloader(private val context: Context) {
     private fun saveStream(
         reel: Reel,
         variant: VideoVariant,
-        connection: HttpURLConnection,
+        response: Response,
         onProgress: (Long, Long, Boolean) -> Unit
     ): DownloadItem {
-        val total = connection.contentLengthLong
+        val total = response.body?.contentLength() ?: -1L
         val target = target(name(reel))
         var written = 0L
         try {
             output(target).use { output ->
-                connection.inputStream.use { input ->
+                response.body?.byteStream()?.use { input ->
                     val buffer = ByteArray(CHUNK)
                     while (true) {
                         val read = input.read(buffer)
@@ -180,19 +183,19 @@ class ReelDownloader(private val context: Context) {
             val merged = File(work, "merged.mp4")
 
             val picture = open(variant.url, "video", variant.userAgent)
-            var sound: HttpURLConnection? = null
+            var sound: Response? = null
             try {
                 val opened = open(soundUrl, "audio", variant.userAgent)
                 sound = opened
-                val total = picture.contentLengthLong.coerceAtLeast(0L) +
-                    opened.contentLengthLong.coerceAtLeast(0L)
+                val total = (picture.body?.contentLength() ?: 0L).coerceAtLeast(0L) +
+                    (opened.body?.contentLength() ?: 0L).coerceAtLeast(0L)
                 var written = 0L
                 written += fetch(picture, pictureFile, written, total, onProgress)
                 written += fetch(opened, soundFile, written, total, onProgress)
                 mergeStep(pictureFile, soundFile, merged, total, onProgress)
             } finally {
-                runCatching { picture.disconnect() }
-                runCatching { sound?.disconnect() }
+                runCatching { picture.close() }
+                runCatching { sound?.close() }
             }
             return saveFile(reel, variant, merged, onProgress)
         } finally {
@@ -252,7 +255,7 @@ class ReelDownloader(private val context: Context) {
 
     /** Copies one response into a file, keeping the running total across both downloads. */
     private fun fetch(
-        connection: HttpURLConnection,
+        response: Response,
         into: File,
         alreadyWritten: Long,
         total: Long,
@@ -260,7 +263,7 @@ class ReelDownloader(private val context: Context) {
     ): Long {
         var written = 0L
         into.outputStream().use { output ->
-            connection.inputStream.use { input ->
+            response.body?.byteStream()?.use { input ->
                 val buffer = ByteArray(CHUNK)
                 while (true) {
                     val read = input.read(buffer)
@@ -274,31 +277,30 @@ class ReelDownloader(private val context: Context) {
         return written
     }
 
-    private fun open(url: String, step: String, userAgent: String?): HttpURLConnection {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20000
-            readTimeout = 30000
-            // The same client that was asked for the link: the media host checks it.
-            setRequestProperty(
-                "User-Agent",
-                userAgent?.takeIf { it.isNotEmpty() } ?: "Nazla/1.0 (Android)"
-            )
+    /**
+     * One media request, on the address family the player request used and with the same user
+     * agent. The caller owns the response and closes it.
+     */
+    private fun open(url: String, step: String, userAgent: String?): Response {
+        val family = NetTrace.familyOf(NetTrace.PLAYER_HOST)
+        val response = Http.stream(url, userAgent, family)
+        if (response == null) {
+            ResolveTrace.note("download: $step no answer")
+            throw IllegalStateException("no answer")
         }
-        connection.connect()
-        val code = connection.responseCode
-        if (code !in 200..299) {
-            ResolveTrace.note("download: $step HTTP $code")
-            if (code == 403) {
+        if (!response.isSuccessful) {
+            ResolveTrace.note("download: $step HTTP " + response.code)
+            if (response.code == 403) {
                 // A refusal on a link that was just accepted is almost always the address:
                 // YouTube signs it for the connection that asked. Say so, once, in one line.
-                runCatching {
-                    NetTrace.families(fileHost = URL(url).host)
-                }.getOrNull()?.let { line -> ResolveTrace.note("download: $step " + line) }
+                runCatching { NetTrace.families(fileHost = URL(url).host) }
+                    .getOrNull()
+                    ?.let { line -> ResolveTrace.note("download: $step " + line) }
             }
-            connection.disconnect()
-            throw IllegalStateException("HTTP $code")
+            response.close()
+            throw IllegalStateException("HTTP ${response.code}")
         }
-        return connection
+        return response
     }
 
     private fun name(reel: Reel): String =

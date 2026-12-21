@@ -26,7 +26,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
 
     private enum class Service {
         SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED, PIN,
-        YT_ANDROID, YT_VR, YT_PLAYER, YT_TV
+        YT_ANDROID, YT_IOS, YT_VR, YT_PLAYER, YT_TV
     }
 
     /**
@@ -117,6 +117,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         // with a single mp4 that carries its own sound, which is what this app saves.
         Platform.YOUTUBE -> listOf(
             Service.YT_ANDROID,
+            Service.YT_IOS,
             Service.YT_VR,
             Service.YT_PLAYER,
             Service.YT_TV,
@@ -278,6 +279,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         Service.EMBED -> "embed"
         Service.PIN -> "pinterest"
         Service.YT_ANDROID -> "android"
+        Service.YT_IOS -> "ios"
         Service.YT_VR -> "vr"
         Service.YT_PLAYER -> "player"
         Service.YT_TV -> "player-tv"
@@ -328,6 +330,24 @@ class MediaResolver(private val attest: YtPoToken? = null) {
                 "androidSdkVersion" to 34,
                 "osName" to "Android",
                 "osVersion" to "14"
+            )
+        )
+
+        /**
+         * The iPhone client. YouTube checks it for a token the same way it checks the phone
+         * client, and it answers with the same shape, so it is a second attested opinion
+         * rather than a different kind of answer.
+         */
+        val YT_IOS = YtClient(
+            name = "IOS",
+            number = "5",
+            version = "20.10.4",
+            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            fields = mapOf(
+                "deviceMake" to "Apple",
+                "deviceModel" to "iPhone16,2",
+                "osName" to "iPhone",
+                "osVersion" to "18.3.2.22D82"
             )
         )
 
@@ -427,6 +447,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         Service.EMBED -> embed(page)
         Service.PIN -> pinterestPin(page)
         Service.YT_ANDROID -> ytPlayer(page, YT_ANDROID, "android", attested = true, required = true)
+        Service.YT_IOS -> ytPlayer(page, YT_IOS, "ios", attested = true, required = false)
         Service.YT_VR -> ytPlayer(page, YT_VR, "vr", attested = true, required = false)
         Service.YT_PLAYER -> ytPlayer(page, YT_VISION, "player", attested = false, required = false)
         Service.YT_TV -> ytPlayer(page, YT_TV, "player-tv", attested = false, required = false)
@@ -946,6 +967,39 @@ internal object Http {
             .build()
     }
 
+    private val mediaClients = java.util.concurrent.ConcurrentHashMap<Int, okhttp3.OkHttpClient>()
+
+    /**
+     * The same client, reaching one address family only.
+     *
+     * YouTube signs a media link for the address that asked for it. A carrier can hand the
+     * player request an IPv4 address and the next connection an IPv6 one, and then the link is
+     * refused. Pinning the lookup to the family the player request used keeps them the same.
+     */
+    fun mediaClient(family: Int?): okhttp3.OkHttpClient {
+        if (family == null) return client
+        return mediaClients.getOrPut(family) {
+            client.newBuilder().dns(FamilyDns(family)).build()
+        }
+    }
+
+    private class FamilyDns(private val family: Int) : okhttp3.Dns {
+        override fun lookup(hostname: String): List<java.net.InetAddress> {
+            val all = okhttp3.Dns.SYSTEM.lookup(hostname)
+            val same = all.filter { (it is java.net.Inet6Address) == (family == 6) }
+            return same.ifEmpty { all }
+        }
+    }
+
+    /** A media request the caller owns and must close, on the family the link was signed for. */
+    fun stream(url: String, userAgent: String?, family: Int?): okhttp3.Response? = runCatching {
+        val request = okhttp3.Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent?.takeIf { it.isNotEmpty() } ?: UA)
+            .build()
+        mediaClient(family).newCall(request).execute()
+    }.onFailure { ResolveTrace.note("media " + ResolveTrace.host(url) + " " + ResolveTrace.why(it)) }.getOrNull()
+
     /** Opens the TLS connection to saveanything before it is needed. */
     fun warm() {
         runCatching {
@@ -1042,7 +1096,9 @@ internal object Http {
         val request = okhttp3.Request.Builder()
             .url(url)
             .header("User-Agent", UA)
-            .header("Range", "bytes=0-1023")
+            // Sixty-four kilobytes, not one: a link that answers with a kilobyte and then
+            // refuses the rest is exactly the failure this check exists to catch.
+            .header("Range", "bytes=0-65535")
             .get()
             .build()
         client.newCall(request).execute().use { response ->
@@ -1057,10 +1113,15 @@ internal object Http {
                 ResolveTrace.note("media " + ResolveTrace.host(url) + " is " + type.take(30) + ", not video")
                 return false
             }
-            val head = ByteArray(1024)
-            val read = response.body?.byteStream()?.let { stream ->
-                stream.read(head).coerceAtLeast(0)
-            } ?: 0
+            val head = ByteArray(65536)
+            var read = 0
+            response.body?.byteStream()?.use { stream ->
+                while (read < head.size) {
+                    val got = stream.read(head, read, head.size - read)
+                    if (got <= 0) break
+                    read += got
+                }
+            }
             hasMediaHeader(head, read)
         }
     }.getOrDefault(false)

@@ -414,7 +414,10 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                 playLocal(playbackItem(current), file)
             } catch (e: Exception) {
                 preparing = false
-                ResolveTrace.note("preview " + ResolveTrace.why(e))
+                // The downloader already named the step that failed; only speak when it did not.
+                if (!ResolveTrace.last.startsWith("download")) {
+                    ResolveTrace.note("preview " + ResolveTrace.why(e))
+                }
                 _playback.value = null
                 _playerError.value = "FAILED"
             }

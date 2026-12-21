@@ -27,6 +27,12 @@ object NetTrace {
 
     fun addressOf(host: String): String? = seen[host]
 
+    /** 4 or 6, for the address the app actually reached this host on. */
+    fun familyOf(host: String): Int? {
+        val address = seen[host] ?: return null
+        return if (address.contains(':')) 6 else 4
+    }
+
     /**
      * "net: same family (IPv4)" or "net: player IPv4, file IPv6". Null until both hosts have
      * been reached, so a line only appears when there is something to compare.
