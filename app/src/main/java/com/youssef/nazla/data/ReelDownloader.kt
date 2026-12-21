@@ -28,6 +28,9 @@ import java.net.URL
  */
 class ReelDownloader(private val context: Context) {
 
+    /** The address family the media host last accepted, kept for the rest of the session. */
+    private var mediaFamily: Int? = null
+
     /**
      * [onProgress] gets the bytes written so far, the total when the service said it, and
      * whether the merge step is running - the card says which of the two is happening.
@@ -316,20 +319,46 @@ class ReelDownloader(private val context: Context) {
      * agent. The caller owns the response and closes it.
      */
     private fun open(url: String, step: String, userAgent: String?): Response {
-        val family = NetTrace.familyOf(NetTrace.PLAYER_HOST)
-        val response = Http.stream(url, userAgent, family)
-        if (response == null) {
+        val family = mediaFamily ?: NetTrace.familyOf(NetTrace.PLAYER_HOST)
+        var opened = Http.stream(url, userAgent, family)
+        if (opened != null && opened.code == 403) {
+            // The same link over the other address family. A refusal on a link the app has
+            // just been given is often the address rather than the link, and this costs one
+            // request when it is not. The family that answers is kept for the session.
+            val other = if (family == 6) 4 else 6
+            val first = opened
+            val retry = runCatching {
+                first.close()
+                Http.stream(url, userAgent, other)
+            }.getOrNull()
+            if (retry != null && retry.isSuccessful) {
+                mediaFamily = other
+                ResolveTrace.note("download: $step moved to IPv$other")
+                return retry
+            }
+            opened = retry ?: Http.stream(url, userAgent, family)
+        }
+        val response = opened ?: run {
             // No answer at all is the connection going away, not the host refusing. The card
             // says which of the two happened, because they need different answers.
             ResolveTrace.note("download: $step network dropped")
             throw IllegalStateException("network dropped")
         }
         if (!response.isSuccessful) {
-            ResolveTrace.note("download: $step HTTP " + response.code)
+            // A refusal carries its reason in the body, and the reason decides the next move:
+            // an attestation refusal means the token, an expired link means a fresh one, and
+            // a plain refusal means this address is not welcome.
+            val why = runCatching { response.peekBody(2_048).string() }.getOrDefault("")
+            val kind = when {
+                why.contains("attestation", true) || why.contains("po_token", true) -> " attestation"
+                why.contains("expired", true) || why.contains("expire", true) -> " expired"
+                why.contains("signature", true) -> " signature"
+                else -> ""
+            }
+            ResolveTrace.note("download: $step HTTP " + response.code + kind)
             if (response.code == 403) {
-                // A refusal on a link that was just accepted is almost always the address:
-                // YouTube signs it for the connection that asked. The code stays in the line,
-                // because the next screenshot has to name the wall, not just the family.
+                // The code stays in the line, because the next screenshot has to name the
+                // wall, not just the family.
                 runCatching { NetTrace.families(fileHost = URL(url).host) }
                     .getOrNull()
                     ?.let { line -> ResolveTrace.note("download: $step HTTP ${response.code} · " + line) }

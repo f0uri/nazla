@@ -117,6 +117,12 @@ class YtNewPipe(private val tokens: YtPoToken?) {
             NewPipe.init(Bridge(), Localization("en", "US"), ContentCountry("US"))
         }.onFailure { ResolveTrace.note("newpipe: init " + ResolveTrace.why(it)) }
 
+        // The engine's default player client is visionOS, and that client is never answered
+        // with a streaming session - only mweb is. Without this line the session route can
+        // never find one, and every video falls back to a link that YouTube refuses.
+        runCatching { NewPipe.setYoutubePlayerClient("mweb") }
+            .onFailure { ResolveTrace.note("newpipe: client " + ResolveTrace.why(it)) }
+
         val minter = tokens ?: return
         // The extractor asks for a proof of origin by video id and gets back what it needs:
         // who is asking, the client version, and the token itself. The token is made on the
