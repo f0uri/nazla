@@ -211,7 +211,8 @@ class MediaResolver(private val attest: YtPoToken? = null) {
                     height = found0.height,
                     audioUrl = found0.audioUrl,
                     userAgent = found0.userAgent,
-                    localFirst = found0.localFirst
+                    localFirst = found0.localFirst,
+                    sabr = found0.sabr
                 )
             )
         )
@@ -422,7 +423,9 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         /** The client that was asked: the media servers want the same one to fetch the file. */
         val userAgent: String? = null,
         /** YouTube links are fetched before playback; the player never opens them itself. */
-        val localFirst: Boolean = false
+        val localFirst: Boolean = false,
+        /** YouTube answered with a streaming session: no link, segments fetched on the phone. */
+        val sabr: Boolean = false
     )
 
     /** One YouTube client: the name, the version, and the headers that go with them. */
@@ -643,6 +646,11 @@ class MediaResolver(private val attest: YtPoToken? = null) {
             return null
         }
         val pick = engine.resolve(page) ?: return null
+        if (pick.sabr) {
+            // A streaming session: the segments are fetched on the phone, so there is no link
+            // here to prove with a ranged request. The fetch itself is the proof.
+            return Found("", height = pick.height, sabr = true, localFirst = true)
+        }
         if (!Http.downloads(pick.video)) {
             ResolveTrace.note("newpipe: picture refused")
             return null

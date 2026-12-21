@@ -13,6 +13,7 @@ import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.services.youtube.PoTokenProvider
 import org.schabi.newpipe.extractor.services.youtube.PoTokenResult
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
+import org.schabi.newpipe.extractor.services.youtube.sabr.YoutubeSabrInfo
 import org.schabi.newpipe.extractor.stream.Stream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,7 +31,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class YtNewPipe(private val tokens: YtPoToken?) {
 
-    data class Pick(val video: String, val height: Int, val audio: String?)
+    data class Pick(
+        val video: String,
+        val height: Int,
+        val audio: String?,
+        /** True when YouTube sent a streaming session instead of file addresses. */
+        val sabr: Boolean = false
+    )
 
     private val started = AtomicBoolean(false)
 
@@ -42,6 +49,19 @@ class YtNewPipe(private val tokens: YtPoToken?) {
             ResolveTrace.note("newpipe: " + ResolveTrace.why(error))
             return@withContext null
         }
+        // YouTube's newer answers carry a streaming session and no per-format addresses. When
+        // one is attached, the addresses below are empty by design and the segments are what
+        // this app has to fetch.
+        val whole = info.videoOnlyStreams + info.videoStreams
+        val session = whole.firstOrNull {
+            runCatching { it.deliveryMethodInfo }.getOrNull() is YoutubeSabrInfo
+        }
+        if (session != null) {
+            val height = whole.maxOfOrNull { it.itagItem?.height ?: 0 } ?: 0
+            ResolveTrace.note("newpipe: streaming session, " + height + "p")
+            return@withContext Pick("", height, null, sabr = true)
+        }
+
         val sound = info.audioStreams
             .filter { it.format?.mimeType?.startsWith("audio/mp4") == true }
             .maxByOrNull { it.itagItem?.bitrate ?: 0 }

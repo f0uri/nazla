@@ -41,6 +41,13 @@ class ReelDownloader(private val context: Context) {
         if (prepared != null && prepared.exists() && prepared.length() > 0) {
             return@withContext saveFile(reel, variant, prepared, onProgress)
         }
+        if (variant.sabr) {
+            // No link to stream: the whole file comes from the session first, then it is saved.
+            val cached = fetchToCache(reel, variant) { done, total, merging ->
+                onProgress(done, total, merging)
+            }
+            return@withContext saveFile(reel, variant, cached, onProgress)
+        }
         val sound = variant.audioUrl
         if (sound.isNullOrEmpty()) {
             val response = open(variant.url, "video", variant.userAgent)
@@ -74,7 +81,28 @@ class ReelDownloader(private val context: Context) {
         val part = File(dir, "part-${System.currentTimeMillis()}.mp4")
         try {
             val sound = variant.audioUrl
-            if (sound.isNullOrEmpty()) {
+            if (variant.sabr) {
+                val work = File(dir, "work-${System.currentTimeMillis()}")
+                if (!work.mkdirs()) throw IllegalStateException("no work folder")
+                try {
+                    val pictureFile = File(work, "picture.mp4")
+                    val soundFile = File(work, "sound.m4a")
+                    val done = YtSabr.fetch(
+                        page = reel.pageUrl,
+                        picture = pictureFile,
+                        sound = soundFile,
+                        wantedHeight = variant.height,
+                        poToken = null
+                    ) { soFar, total -> onProgress(soFar, total, false) }
+                    if (done == null) {
+                        ResolveTrace.note("sabr: nothing fetched")
+                        throw IllegalStateException("session empty")
+                    }
+                    mergeStep(pictureFile, soundFile, part, done.bytes, onProgress)
+                } finally {
+                    work.deleteRecursively()
+                }
+            } else if (sound.isNullOrEmpty()) {
                 val response = open(variant.url, "video", variant.userAgent)
                 try {
                     val total = response.body?.contentLength() ?: -1L

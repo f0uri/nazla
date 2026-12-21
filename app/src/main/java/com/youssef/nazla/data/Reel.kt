@@ -33,7 +33,13 @@ data class VideoVariant(
      * media links for the connection that asked for them, and a stream opened later can be
      * refused; fetching with the app's own client removes that second connection.
      */
-    val localFirst: Boolean = false
+    val localFirst: Boolean = false,
+    /**
+     * True when YouTube answered with a streaming session instead of file addresses. There is
+     * nothing to open in the player and nothing to save straight from a link: the file has to be
+     * fetched segment by segment first.
+     */
+    val sabr: Boolean = false
 ) {
     /** 101 is the highest progressive quality Instagram exposes; 102 and 103 are smaller. */
     val qualityLabel: String
