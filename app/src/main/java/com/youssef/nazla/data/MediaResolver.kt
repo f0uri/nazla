@@ -5,6 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -247,21 +248,40 @@ class MediaResolver(private val attest: YtPoToken? = null) {
     ): Found? = coroutineScope {
         val winner = CompletableDeferred<Found>()
         val reasons = java.util.Collections.synchronizedMap(LinkedHashMap<String, String>())
+        // The engine's answer can be a streaming session, which is the only kind of answer
+        // YouTube still serves for many videos. A plain link from another route may look fine
+        // and still be refused when the file is fetched, so a link is held for a moment to let
+        // the session route answer first, and taken if it does not.
+        val held = java.util.concurrent.atomic.AtomicReference<Found>()
+        val sessionSettled = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun settle(found: Found?) {
+            if (!sessionSettled.compareAndSet(false, true)) return
+            val take = found ?: held.get()
+            if (take != null && winner.isActive) winner.complete(take)
+        }
         val jobs = order.map { service ->
             launch {
-                // A thread is reused across routes and resolves: drop whatever the last one
-                // left there, so this route is only ever credited with its own answer.
                 ResolveTrace.take()
                 val found = runCatching {
                     withTimeout(capMs) { ask(service, page, target) }
                 }.getOrNull()
                 if (found != null) {
-                    if (winner.isActive) winner.complete(found)
+                    when {
+                        found.sabr -> if (winner.isActive) winner.complete(found)
+                        service == Service.NEWPIPE -> settle(found)
+                        sessionSettled.get() -> if (winner.isActive) winner.complete(found)
+                        else -> held.compareAndSet(null, found)
+                    }
                 } else {
                     val why = shortReason(ResolveTrace.take())
                     reasons[label(service)] = why.ifBlank { "no answer" }
+                    if (service == Service.NEWPIPE) settle(null)
                 }
             }
+        }
+        launch {
+            delay(SESSION_WINDOW_MS)
+            settle(null)
         }
         val result = withTimeoutOrNull(budgetMs) { winner.await() }
         jobs.forEach { it.cancel() }
@@ -314,6 +334,9 @@ class MediaResolver(private val attest: YtPoToken? = null) {
          * mints the token, which costs a second or two on a cold start.
          */
         const val YOUTUBE_ROUTE_CAP_MS = 14000L
+
+        /** How long a plain link waits for the session route to answer first. */
+        const val SESSION_WINDOW_MS = 9000L
 
         /** The most one route may take before the race stops counting on it. */
         const val SERVICE_CAP_MS = 9000L

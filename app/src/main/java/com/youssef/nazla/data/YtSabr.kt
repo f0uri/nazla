@@ -170,7 +170,7 @@ internal object YtSabr {
                         }
                     }
                 } catch (error: Throwable) {
-                    ResolveTrace.note("sabr: " + ResolveTrace.why(error))
+                    ResolveTrace.note("sabr: segment refused · " + ResolveTrace.why(error))
                     break
                 }
                 if (written == before) {

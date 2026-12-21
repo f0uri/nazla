@@ -320,10 +320,11 @@ class ReelDownloader(private val context: Context) {
             ResolveTrace.note("download: $step HTTP " + response.code)
             if (response.code == 403) {
                 // A refusal on a link that was just accepted is almost always the address:
-                // YouTube signs it for the connection that asked. Say so, once, in one line.
+                // YouTube signs it for the connection that asked. The code stays in the line,
+                // because the next screenshot has to name the wall, not just the family.
                 runCatching { NetTrace.families(fileHost = URL(url).host) }
                     .getOrNull()
-                    ?.let { line -> ResolveTrace.note("download: $step " + line) }
+                    ?.let { line -> ResolveTrace.note("download: $step HTTP ${response.code} · " + line) }
             }
             response.close()
             throw IllegalStateException("HTTP ${response.code}")

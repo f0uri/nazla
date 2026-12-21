@@ -60,6 +60,7 @@ class YtNewPipe(private val tokens: YtPoToken?) {
             ResolveTrace.note("newpipe: streaming session, " + height + "p")
             return@withContext Pick("", height, null, sabr = true)
         }
+        ResolveTrace.note("newpipe: no session offered")
 
         val sound = info.audioStreams
             .filter { it.format?.mimeType?.startsWith("audio/mp4") == true }
