@@ -20,8 +20,8 @@ android {
         applicationId = "com.youssef.nazla"
         minSdk = 26
         targetSdk = 36
-        versionCode = 47
-        versionName = "1.6.35"
+        versionCode = 48
+        versionName = "1.6.36"
         // The update check talks to the GitHub release API. The property exists so a
         // test build can point at a local endpoint when the machine has no network.
         val updateUrl = (project.findProperty("updateUrl") as String?)
@@ -88,13 +88,26 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // NewPipeExtractor brings jsoup, nanojson and Rhino, and their licence files
+            // collide with the ones already in the APK.
+            excludes += "/META-INF/DEPENDENCIES"
+            excludes += "/META-INF/LICENSE*"
+            excludes += "/META-INF/NOTICE*"
+            excludes += "/META-INF/*.kotlin_module"
         }
     }
 }
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        // NewPipeExtractor's jar carries a Kotlin module marker written by a newer compiler
+        // than this project uses. The code inside it is Java, so the marker is noise; without
+        // this the compiler refuses to read the jar at all.
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
+    }
 }
+
 
 // Robolectric downloads its android-all runtime from Maven at test time, which the CI
 // runners rate limit. Resolve it through Gradle instead and run the tests offline.
@@ -145,6 +158,7 @@ dependencies {
     implementation(libs.exoplayer)
     implementation(libs.media3ui)
     implementation(libs.media3okhttp)
+    implementation(libs.newpipe.extractor)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 

@@ -20,13 +20,16 @@ import java.net.URLEncoder
  */
 class MediaResolver(private val attest: YtPoToken? = null) {
 
+    /** YouTube through NewPipeExtractor, when the device has a context to build it with. */
+    private val newpipe: YtNewPipe? = attest?.let { YtNewPipe(it) }
+
     enum class Platform {
         YOUTUBE, INSTAGRAM, TIKTOK, X, FACEBOOK, SNAPCHAT, PINTEREST, TWITCH, THREADS, VIMEO, NONE
     }
 
     private enum class Service {
         SAVEANYTHING, STUDIO, LISTNR_BFF, QUICKSAVE, GENDOWNLOAD, TIKWM, FX, EMBED, PIN,
-        YT_ANDROID, YT_IOS, YT_VR, YT_PLAYER, YT_TV
+        NEWPIPE, YT_ANDROID, YT_IOS, YT_VR, YT_PLAYER, YT_TV
     }
 
     /**
@@ -116,6 +119,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         // and the headset client, which YouTube has not asked for a token yet. Both answer
         // with a single mp4 that carries its own sound, which is what this app saves.
         Platform.YOUTUBE -> listOf(
+            Service.NEWPIPE,
             Service.YT_ANDROID,
             Service.YT_IOS,
             Service.YT_VR,
@@ -278,6 +282,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         Service.FX -> "fxtwitter"
         Service.EMBED -> "embed"
         Service.PIN -> "pinterest"
+        Service.NEWPIPE -> "newpipe"
         Service.YT_ANDROID -> "android"
         Service.YT_IOS -> "ios"
         Service.YT_VR -> "vr"
@@ -446,6 +451,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         Service.FX -> fxtwitter(page)
         Service.EMBED -> embed(page)
         Service.PIN -> pinterestPin(page)
+        Service.NEWPIPE -> newpipeRoute(page)
         Service.YT_ANDROID -> ytPlayer(page, YT_ANDROID, "android", attested = true, required = true)
         Service.YT_IOS -> ytPlayer(page, YT_IOS, "ios", attested = true, required = false)
         Service.YT_VR -> ytPlayer(page, YT_VR, "vr", attested = true, required = false)
@@ -622,6 +628,31 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         }
         ResolveTrace.note("$tag: no mp4 offered")
         return null
+    }
+
+    /**
+     * YouTube through NewPipeExtractor.
+     *
+     * The extractor does its own client choice and signature work, and asks this app for a
+     * token when it needs one. Its answer is checked the same way every other route's is - the
+     * first 64 KB have to arrive - so a link that only looks right does not win the race.
+     */
+    private suspend fun newpipeRoute(page: String): Found? {
+        val engine = newpipe ?: run {
+            ResolveTrace.note("newpipe: not available")
+            return null
+        }
+        val pick = engine.resolve(page) ?: return null
+        if (!Http.downloads(pick.video)) {
+            ResolveTrace.note("newpipe: picture refused")
+            return null
+        }
+        val sound = pick.audio
+        if (sound != null && !Http.downloads(sound)) {
+            ResolveTrace.note("newpipe: sound refused")
+            return null
+        }
+        return Found(pick.video, height = pick.height, audioUrl = sound, localFirst = true)
     }
 
     /** What YouTube's refusal means, in the few words that fit on the card. */

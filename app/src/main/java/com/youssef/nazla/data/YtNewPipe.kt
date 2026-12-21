@@ -1,0 +1,132 @@
+package com.youssef.nazla.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.services.youtube.PoTokenProvider
+import org.schabi.newpipe.extractor.services.youtube.PoTokenResult
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
+import org.schabi.newpipe.extractor.stream.Stream
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * YouTube through NewPipeExtractor.
+ *
+ * The extractor brings years of work on YouTube's clients, its own signature and throttling
+ * handling, and a shape of answer this app already knows how to save: picture and sound apart,
+ * or one file when YouTube offers it. It asks for a proof-of-origin token the same way this app
+ * already mints one, so the token made on the phone is handed to it rather than to nobody.
+ *
+ * Every request it makes goes through this app's HTTP client, and nothing about it is off the
+ * device.
+ */
+class YtNewPipe(private val tokens: YtPoToken?) {
+
+    data class Pick(val video: String, val height: Int, val audio: String?)
+
+    private val started = AtomicBoolean(false)
+
+    suspend fun resolve(page: String): Pick? = withContext(Dispatchers.IO) {
+        start()
+        val info = try {
+            StreamInfo.getInfo(ServiceList.YouTube, page)
+        } catch (error: Throwable) {
+            ResolveTrace.note("newpipe: " + ResolveTrace.why(error))
+            return@withContext null
+        }
+        val sound = info.audioStreams
+            .filter { it.format?.mimeType?.startsWith("audio/mp4") == true }
+            .maxByOrNull { it.itagItem?.bitrate ?: 0 }
+        val picture = info.videoOnlyStreams
+            .filter { it.format?.mimeType?.startsWith("video/mp4") == true }
+            .maxByOrNull { it.itagItem?.height ?: 0 }
+        if (picture != null && sound != null) {
+            val videoUrl = address(picture)
+            val audioUrl = address(sound)
+            if (videoUrl != null && audioUrl != null) {
+                return@withContext Pick(videoUrl, picture.itagItem?.height ?: 0, audioUrl)
+            }
+        }
+        // One file that carries its own sound is still the simpler answer when it exists.
+        val whole = info.videoStreams
+            .filter { it.format?.mimeType?.startsWith("video/mp4") == true }
+            .maxByOrNull { it.itagItem?.height ?: 0 }
+        if (whole != null) {
+            val single = address(whole)
+            if (single != null) {
+                return@withContext Pick(single, whole.itagItem?.height ?: 0, null)
+            }
+        }
+        ResolveTrace.note("newpipe: no mp4 offered")
+        null
+    }
+
+    /** The address of a stream, which the extractor may only work out when asked for it. */
+    private fun address(stream: Stream): String? {
+        val direct = runCatching { stream.url }.getOrNull()
+        if (!direct.isNullOrEmpty()) return direct
+        return runCatching { stream.content }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** NewPipe is a static library: it is set up once, with this app's client and tokens. */
+    private fun start() {
+        if (!started.compareAndSet(false, true)) return
+        runCatching {
+            NewPipe.init(Bridge(), Localization("en", "US"), ContentCountry("US"))
+        }.onFailure { ResolveTrace.note("newpipe: init " + ResolveTrace.why(it)) }
+
+        val minter = tokens ?: return
+        runCatching {
+            YoutubeStreamExtractor.setPoTokenProvider(
+                PoTokenProvider { videoId ->
+                    runCatching {
+                        runBlocking {
+                            val visitor = minter.visitorData()
+                            val player = minter.token(videoId)
+                            if (visitor == null || player == null) {
+                                null
+                            } else {
+                                PoTokenResult(visitor, player, minter.token(visitor))
+                            }
+                        }
+                    }.getOrNull()
+                }
+            )
+        }.onFailure { ResolveTrace.note("newpipe: token " + ResolveTrace.why(it)) }
+    }
+
+    /** Every request the extractor makes, through the client the rest of the app uses. */
+    private class Bridge : Downloader() {
+        override fun execute(request: Request): Response {
+            val builder = okhttp3.Request.Builder().url(request.url())
+            request.headers()?.forEach { (name, values) ->
+                values.forEach { value -> builder.addHeader(name, value) }
+            }
+            val data = request.dataToSend()
+            val built = when (request.httpMethod().uppercase()) {
+                "HEAD" -> builder.head().build()
+                "POST" -> builder.post(
+                    okhttp3.RequestBody.create(null, data ?: ByteArray(0))
+                ).build()
+                else -> builder.get().build()
+            }
+            Http.client.newCall(built).execute().use { response ->
+                return Response(
+                    response.code,
+                    response.message,
+                    response.headers.toMultimap(),
+                    response.body?.string().orEmpty(),
+                    response.request.url.toString()
+                )
+            }
+        }
+    }
+}

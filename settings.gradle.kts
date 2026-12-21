@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // NewPipeExtractor is published by JitPack, pinned to one commit.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

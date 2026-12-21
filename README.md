@@ -55,3 +55,10 @@ Screenshots of every screen are rendered from the real composables on each push 
 
 `main` is this app. The installed-app audit prototype (permissions in plain language,
 install source, risk read) is kept on the `audit-app` branch, with its own README there.
+
+## Licence
+
+نزلة is licensed under the GNU General Public License, version 3. It uses
+[NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), which is GPL-3.0, so the app
+as a whole carries that licence: the source stays public, anyone may use and sell it, and nobody
+may ship a closed version of it.

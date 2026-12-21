@@ -26,3 +26,11 @@
 -keepclassmembers class com.youssef.nazla.data.YtPoToken$Bridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# NewPipeExtractor reaches into its own classes by name in places, and R8 cannot see all of
+# them. Keeping the library is cheaper than a release build that extracts nothing.
+-keep class org.schabi.newpipe.extractor.** { *; }
+-dontwarn org.schabi.newpipe.extractor.**
+-dontwarn org.mozilla.javascript.**
+-dontwarn javax.annotation.**
+-dontwarn org.jsoup.**
