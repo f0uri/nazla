@@ -190,7 +190,9 @@ internal object YtSabr {
                         val itag: Int = runCatching { header?.itag ?: -1 }.getOrDefault(-1)
                         val mine: Boolean = itag == -1 || itag == format.itag
                         val init: Boolean = runCatching { header?.isInitSegment == true }.getOrDefault(false)
-                        val number: Long = runCatching { header?.sequenceNumber ?: -1L }.getOrDefault(-1L)
+                        val number: Long = runCatching {
+                            header?.sequenceNumber?.toLong() ?: -1L
+                        }.getOrDefault(-1L)
                         val fresh: Boolean = if (!mine) {
                             false
                         } else if (init) {
