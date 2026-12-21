@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.CancellableCall
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
@@ -125,27 +126,60 @@ class YtNewPipe(private val tokens: YtPoToken?) {
     /** Every request the extractor makes, through the client the rest of the app uses. */
     private class Bridge : Downloader() {
         override fun execute(request: Request): Response {
+            Http.client.newCall(built(request)).execute().use { response ->
+                return answer(response)
+            }
+        }
+
+        /**
+         * The engine also has an asynchronous door. This app's work is already off the main
+         * thread, so the answer is made right here and handed back the same way.
+         */
+        override fun executeAsync(
+            request: Request,
+            callback: Downloader.AsyncCallback
+        ): CancellableCall {
+            val call = Http.client.newCall(built(request))
+            val handle = CancellableCall(call)
+            try {
+                call.execute().use { response -> callback.onSuccess(answer(response)) }
+            } catch (error: Exception) {
+                callback.onError(error)
+            } finally {
+                runCatching { handle.setFinished() }
+            }
+            return handle
+        }
+
+        private fun built(request: Request): okhttp3.Request {
             val builder = okhttp3.Request.Builder().url(request.url())
             request.headers()?.forEach { (name, values) ->
                 values.forEach { value -> builder.addHeader(name, value) }
             }
             val data = request.dataToSend()
-            val built = when (request.httpMethod().uppercase()) {
+            return when (request.httpMethod().uppercase()) {
                 "HEAD" -> builder.head().build()
                 "POST" -> builder.post(
                     okhttp3.RequestBody.create(null, data ?: ByteArray(0))
                 ).build()
                 else -> builder.get().build()
             }
-            Http.client.newCall(built).execute().use { response ->
-                return Response(
-                    response.code,
-                    response.message,
-                    response.headers.toMultimap(),
-                    response.body?.string().orEmpty(),
-                    response.request.url.toString()
-                )
-            }
+        }
+
+        /**
+         * The body is read once, as bytes: the streaming session's answers are binary and are
+         * parsed from those bytes, while everything else reads the same bytes as text.
+         */
+        private fun answer(response: okhttp3.Response): Response {
+            val bytes = response.body?.bytes() ?: ByteArray(0)
+            return Response(
+                response.code,
+                response.message,
+                response.headers.toMultimap(),
+                String(bytes, Charsets.UTF_8),
+                bytes,
+                response.request.url.toString()
+            )
         }
     }
 }
