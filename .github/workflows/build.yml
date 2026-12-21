@@ -95,7 +95,8 @@ jobs:
             cat /tmp/resolve.log
             return 1
           }
-          resolve
+          # The first pass is expected to fail while the jars still say version 69.
+          resolve || true
           python3 .github/lower-class-versions.py
           resolve
 
