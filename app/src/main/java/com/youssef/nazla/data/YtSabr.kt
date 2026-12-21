@@ -187,15 +187,18 @@ internal object YtSabr {
                 val result = try {
                     session.requestOnce(request) { segment ->
                         val header = runCatching { segment.header }.getOrNull()
-                        val itag = runCatching { header?.itag ?: -1 }.getOrDefault(-1)
-                        val mine = itag == -1 || itag == format.itag
-                        val init = runCatching { header?.isInitSegment == true }.getOrDefault(false)
-                        val sequence = runCatching { header?.sequenceNumber ?: -1L }.getOrDefault(-1L)
-                        val fresh = when {
-                            !mine -> false
-                            init -> !wroteInit
-                            sequence >= 0L -> writtenSequences.add(sequence)
-                            else -> true
+                        val itag: Int = runCatching { header?.itag ?: -1 }.getOrDefault(-1)
+                        val mine: Boolean = itag == -1 || itag == format.itag
+                        val init: Boolean = runCatching { header?.isInitSegment == true }.getOrDefault(false)
+                        val number: Long = runCatching { header?.sequenceNumber ?: -1L }.getOrDefault(-1L)
+                        val fresh: Boolean = if (!mine) {
+                            false
+                        } else if (init) {
+                            !wroteInit
+                        } else if (number < 0L) {
+                            true
+                        } else {
+                            writtenSequences.add(number)
                         }
                         if (segment.isComplete && fresh) {
                             if (init) wroteInit = true
