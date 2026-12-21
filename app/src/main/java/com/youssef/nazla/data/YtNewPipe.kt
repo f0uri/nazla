@@ -127,7 +127,7 @@ class YtNewPipe(private val tokens: YtPoToken?) {
     /** Every request the extractor makes, through the client the rest of the app uses. */
     private class Bridge : Downloader() {
         override fun execute(request: Request): Response {
-            Http.client.newCall(built(request)).execute().use { response ->
+            Http.youtube.newCall(built(request)).execute().use { response ->
                 return answer(response)
             }
         }
@@ -140,7 +140,7 @@ class YtNewPipe(private val tokens: YtPoToken?) {
             request: Request,
             callback: Downloader.AsyncCallback
         ): CancellableCall {
-            val call = Http.client.newCall(built(request))
+            val call = Http.youtube.newCall(built(request))
             val handle = CancellableCall(call)
             try {
                 call.execute().use { response -> callback.onSuccess(answer(response)) }

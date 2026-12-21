@@ -245,51 +245,29 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         target: Platform,
         budgetMs: Long,
         capMs: Long = SERVICE_CAP_MS
-    ): Found? = coroutineScope {
-        val winner = CompletableDeferred<Found>()
-        val reasons = java.util.Collections.synchronizedMap(LinkedHashMap<String, String>())
-        // The engine's answer can be a streaming session, which is the only kind of answer
-        // YouTube still serves for many videos. A plain link from another route may look fine
-        // and still be refused when the file is fetched, so a link is held for a moment to let
-        // the session route answer first, and taken if it does not.
-        val held = java.util.concurrent.atomic.AtomicReference<Found>()
-        val sessionSettled = java.util.concurrent.atomic.AtomicBoolean(false)
-        fun settle(found: Found?) {
-            if (!sessionSettled.compareAndSet(false, true)) return
-            val take = found ?: held.get()
-            if (take != null && winner.isActive) winner.complete(take)
-        }
-        val jobs = order.map { service ->
-            launch {
-                ResolveTrace.take()
-                val found = runCatching {
-                    withTimeout(capMs) { ask(service, page, target) }
-                }.getOrNull()
-                if (found != null) {
-                    when {
-                        found.sabr -> if (winner.isActive) winner.complete(found)
-                        service == Service.NEWPIPE -> settle(found)
-                        sessionSettled.get() -> if (winner.isActive) winner.complete(found)
-                        else -> held.compareAndSet(null, found)
-                    }
-                } else {
-                    val why = shortReason(ResolveTrace.take())
-                    reasons[label(service)] = why.ifBlank { "no answer" }
-                    if (service == Service.NEWPIPE) settle(null)
+    ): Found? {
+        // YouTube is asked one route at a time, with a short gap between attempts. Six routes
+        // at once, each with its own connection, is what a throttling carrier drops; the
+        // session route goes first because it is the only one that can still answer.
+        val reasons = LinkedHashMap<String, String>()
+        val deadline = System.currentTimeMillis() + budgetMs
+        for ((index, service) in order.withIndex()) {
+            val left = deadline - System.currentTimeMillis()
+            if (left <= 0) break
+            if (index > 0) delay(ROUTE_GAP_MS)
+            ResolveTrace.take()
+            val found = runCatching {
+                withTimeout(minOf(capMs, deadline - System.currentTimeMillis()).coerceAtLeast(1_000L)) {
+                    ask(service, page, target)
                 }
-            }
+            }.getOrNull()
+            if (found != null) return found
+            val why = shortReason(ResolveTrace.take())
+            reasons[label(service)] = why.ifBlank { "no answer" }
         }
-        launch {
-            delay(SESSION_WINDOW_MS)
-            settle(null)
-        }
-        val result = withTimeoutOrNull(budgetMs) { winner.await() }
-        jobs.forEach { it.cancel() }
-        if (result == null) {
-            val line = order.joinToString(" · ") { label(it) + ": " + (reasons[label(it)] ?: "no answer") }
-            ResolveTrace.note("youtube: " + line.take(220))
-        }
-        result
+        val line = order.joinToString(" · ") { label(it) + ": " + (reasons[label(it)] ?: "not tried") }
+        ResolveTrace.note("youtube: " + line.take(220))
+        return null
     }
 
     /** What a route is called on the failure line: short enough to read on a card. */
@@ -327,7 +305,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
          * YouTube's budget. Its routes are all cheap and run together, so the wait is the
          * fastest one, not the sum; this cap only decides when a silent chain is declared dead.
          */
-        const val YOUTUBE_BUDGET_MS = 15000L
+        const val YOUTUBE_BUDGET_MS = 26000L
 
         /**
          * A YouTube route may take longer than the others: the first one opens the page that
@@ -337,6 +315,9 @@ class MediaResolver(private val attest: YtPoToken? = null) {
 
         /** How long a plain link waits for the session route to answer first. */
         const val SESSION_WINDOW_MS = 9000L
+
+        /** The quiet moment between two YouTube routes. */
+        const val ROUTE_GAP_MS = 1_200L
 
         /** The most one route may take before the race stops counting on it. */
         const val SERVICE_CAP_MS = 9000L
@@ -1026,6 +1007,18 @@ internal object Http {
             // Keeps the address behind each host, so a refused media link can say whether the
             // player request and the file request left from different families.
             .eventListener(NetTrace.listener)
+            .build()
+    }
+
+    /**
+     * The YouTube path's own client: two connections at most, reused between requests.
+     *
+     * A carrier that inspects or throttles can drop a flow that opens many connections at
+     * once, so this path asks for one thing at a time over a small pool instead.
+     */
+    val youtube: okhttp3.OkHttpClient by lazy {
+        client.newBuilder()
+            .connectionPool(okhttp3.ConnectionPool(2, 30, java.util.concurrent.TimeUnit.SECONDS))
             .build()
     }
 

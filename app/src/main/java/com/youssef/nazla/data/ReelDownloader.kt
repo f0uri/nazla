@@ -313,8 +313,10 @@ class ReelDownloader(private val context: Context) {
         val family = NetTrace.familyOf(NetTrace.PLAYER_HOST)
         val response = Http.stream(url, userAgent, family)
         if (response == null) {
-            ResolveTrace.note("download: $step no answer")
-            throw IllegalStateException("no answer")
+            // No answer at all is the connection going away, not the host refusing. The card
+            // says which of the two happened, because they need different answers.
+            ResolveTrace.note("download: $step network dropped")
+            throw IllegalStateException("network dropped")
         }
         if (!response.isSuccessful) {
             ResolveTrace.note("download: $step HTTP " + response.code)

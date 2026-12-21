@@ -131,6 +131,10 @@ internal object YtSabr {
         var first = true
         var playerTime = 0L
         var requests = 0
+        // A dropped connection is not a refusal. It gets one quiet retry before the session
+        // is given up on, because opening a fresh connection straight away is what a
+        // throttling carrier reacts to.
+        var drops = 0
         FileOutputStream(into).use { sink ->
             while (requests < MAX_REQUESTS) {
                 if (length > 0 && written >= length * 99 / 100) break
@@ -170,7 +174,17 @@ internal object YtSabr {
                         }
                     }
                 } catch (error: Throwable) {
-                    ResolveTrace.note("sabr: segment refused · " + ResolveTrace.why(error))
+                    if (error is java.io.IOException && drops == 0) {
+                        drops++
+                        ResolveTrace.note("sabr: network dropped · " + ResolveTrace.why(error))
+                        Thread.sleep(RETRY_PAUSE_MS)
+                        continue
+                    }
+                    if (error is java.io.IOException) {
+                        ResolveTrace.note("sabr: network dropped again · " + ResolveTrace.why(error))
+                    } else {
+                        ResolveTrace.note("sabr: segment refused · " + ResolveTrace.why(error))
+                    }
                     break
                 }
                 if (written == before) {
@@ -194,4 +208,5 @@ internal object YtSabr {
     private const val MAX_REQUESTS = 4000
     private const val MAX_IDLE = 4
     private const val SEGMENT_STEP_MS = 5_000L
+    private const val RETRY_PAUSE_MS = 3_000L
 }
