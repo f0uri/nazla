@@ -139,6 +139,12 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// The YouTube engine names its own HTTP client version. Every request this app makes goes
+// through its own client, so the app's pinned version is the one that stays.
+configurations.configureEach {
+    resolutionStrategy.force("com.squareup.okhttp3:okhttp:${libs.versions.okhttp.get()}")
+}
+
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

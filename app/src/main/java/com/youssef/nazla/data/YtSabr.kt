@@ -44,7 +44,10 @@ internal object YtSabr {
             ResolveTrace.note("sabr: no session offered")
             return@withContext null
         }
-        val formats = runCatching { session.formats }.getOrNull().orEmpty()
+        @Suppress("UNCHECKED_CAST")
+        val formats = runCatching {
+            session.formats as List<YoutubeSabrInfo.Format>
+        }.getOrNull().orEmpty()
         val pictureFormat = formats
             .filter { it.isVideo && it.mimeType.orEmpty().startsWith("video/mp4") }
             .let { list ->

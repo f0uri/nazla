@@ -80,6 +80,46 @@ jobs:
           key: gradle-build-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
           restore-keys: gradle-build-${{ runner.os }}-
 
+      # The YouTube engine is published from a JDK 25 build, so every class file in it is
+      # version 69 and this build's JDK 17 refuses to read it. Its source targets an older
+      # Java; only the header says otherwise. The header is lowered to 61 in the resolved jar,
+      # in the Gradle cache, before anything compiles against it.
+      - name: Lower the YouTube engine's class-file version
+        run: |
+          set -e
+          gradle :app:checkDebugDuplicateClasses --no-daemon > /dev/null
+          cat > /tmp/lower.py <<'PY'
+          import glob, os, shutil, tempfile, zipfile
+          roots = os.path.expanduser(
+              '~/.gradle/caches/modules-2/files-2.1/com.github.InfinityLoop1308')
+          touched = 0
+          for jar in glob.glob(roots + '/**/*.jar', recursive=True):
+              if 'sources' in jar or 'javadoc' in jar:
+                  continue
+              changed = 0
+              handle, temp = tempfile.mkstemp(suffix='.jar')
+              os.close(handle)
+              with zipfile.ZipFile(jar) as source, zipfile.ZipFile(temp, 'w') as target:
+                  for item in source.infolist():
+                      data = source.read(item.filename)
+                      if item.filename.endswith('.class') and len(data) > 8:
+                          if data[6] == 0 and data[7] > 61:
+                              data = bytes(data[:7]) + b'=' + data[8:]
+                              changed += 1
+                      target.writestr(item, data)
+              if changed:
+                  shutil.move(temp, jar)
+                  touched += 1
+                  print('lowered', changed, 'classes in', os.path.basename(jar))
+              else:
+                  os.unlink(temp)
+          if not touched:
+              print('::error::no engine jar found to lower')
+              raise SystemExit(1)
+          PY
+          sed -i 's/^          //' /tmp/lower.py
+          python3 /tmp/lower.py
+
       # The unit-test runtime pulls Robolectric's large jars; Maven rate-limits cold
       # runners, so a 429 is retried rather than failing the build.
       - name: Lint
