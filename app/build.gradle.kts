@@ -94,6 +94,8 @@ android {
             excludes += "/META-INF/LICENSE*"
             excludes += "/META-INF/NOTICE*"
             excludes += "/META-INF/*.kotlin_module"
+            // Bouncycastle and jspecify both carry a Java 9 manifest; one of them is enough.
+            excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
     }
 }
