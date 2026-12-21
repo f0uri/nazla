@@ -81,49 +81,17 @@ jobs:
           restore-keys: gradle-build-${{ runner.os }}-
 
       # Some of the YouTube engine's jars are published from a JDK 25 build, so their class
-      # files say version 69 and this build's JDK 17 refuses to read them. Their source targets
-      # an older Java; only the header says otherwise. The header is lowered to 61 in every
-      # resolved jar that says otherwise, in the Gradle cache, before anything compiles.
+      # files say version 69 and this build's JDK 17 refuses to read them. The header is
+      # lowered to 61 in the resolved jars before anything compiles.
       - name: Lower the YouTube engine's class-file version
         run: |
           # Maven rate-limits cold runners; a 429 is retried rather than failing the build.
           for attempt in 1 2 3; do
             gradle :app:checkDebugDuplicateClasses --no-daemon > /tmp/resolve.log 2>&1 && break
-            if [ "$attempt" = 3 ]; then cat /tmp/resolve.log; fi
             echo "attempt $attempt hit a wall, retrying in 45s"
             sleep 45
           done
-          cat > /tmp/lower.py <<'PY'
-          import glob, os, shutil, tempfile, zipfile
-          roots = os.path.expanduser('~/.gradle/caches/modules-2/files-2.1')
-          touched = 0
-          for jar in glob.glob(roots + '/**/*.jar', recursive=True):
-              if 'sources' in jar or 'javadoc' in jar:
-                  continue
-              try:
-                  changed = 0
-                  handle, temp = tempfile.mkstemp(suffix='.jar')
-                  os.close(handle)
-                  with zipfile.ZipFile(jar) as source, zipfile.ZipFile(temp, 'w') as target:
-                      for item in source.infolist():
-                          data = source.read(item.filename)
-                          if item.filename.endswith('.class') and len(data) > 8:
-                              if data[6] == 0 and data[7] > 61:
-                                  data = bytes(data[:7]) + b'=' + data[8:]
-                                  changed += 1
-                          target.writestr(item, data)
-                  if changed:
-                      shutil.move(temp, jar)
-                      touched += 1
-                      print('lowered', changed, 'classes in', os.path.basename(jar))
-                  else:
-                      os.unlink(temp)
-              except Exception as error:
-                  print('skipped', os.path.basename(jar), error)
-          print('jars lowered:', touched)
-          PY
-          sed -i 's/^          //' /tmp/lower.py
-          python3 /tmp/lower.py
+          python3 .github/lower-class-versions.py
           gradle :app:checkDebugDuplicateClasses --no-daemon
 
       # The unit-test runtime pulls Robolectric's large jars; Maven rate-limits cold
