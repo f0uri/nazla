@@ -87,7 +87,18 @@ jobs:
       - name: Lower the YouTube engine's class-file version
         run: |
           set -e
-          gradle :app:checkDebugDuplicateClasses --no-daemon > /dev/null
+          # Maven rate-limits cold runners; a 429 is retried rather than failing the build.
+          for attempt in 1 2 3; do
+            if gradle :app:checkDebugDuplicateClasses --no-daemon > /tmp/resolve.log 2>&1; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              cat /tmp/resolve.log
+              exit 1
+            fi
+            echo "attempt $attempt hit a wall, retrying in 45s"
+            sleep 45
+          done
           cat > /tmp/lower.py <<'PY'
           import glob, os, shutil, tempfile, zipfile
           roots = os.path.expanduser(
