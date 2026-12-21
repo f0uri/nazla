@@ -149,6 +149,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var preparing = false
 
+    /** The variant whose file is being fetched right now, so the fetch is started once. */
+    private var preparingKey: String? = null
+
     init {
         Http.warm()
         player.addListener(object : Player.Listener {
@@ -389,11 +392,17 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
      * removes that second connection from the path.
      */
     private fun prepareAndPlay(current: Stage.Ready) {
-        val ready = prepared[key(current.reel, current.variant)]
+        val id = key(current.reel, current.variant)
+        val ready = prepared[id]
         if (ready != null && ready.exists() && ready.length() > 0) {
             playLocal(playbackItem(current), ready)
             return
         }
+        // The screen asks again every time it is composed, and each ask used to cancel the
+        // fetch that was already running: on a long video the file never arrived. One fetch
+        // per variant is enough, and the asks that follow wait for it.
+        if (preparingKey == id) return
+        preparingKey = id
         preparing = true
         _playback.value = Playback(
             playbackItem(current),
@@ -409,11 +418,13 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
                 val file = withContext(Dispatchers.IO) {
                     downloader.fetchToCache(current.reel, current.variant)
                 }
-                prepared[key(current.reel, current.variant)] = file
+                prepared[id] = file
                 preparing = false
+                preparingKey = null
                 playLocal(playbackItem(current), file)
             } catch (e: Exception) {
                 preparing = false
+                preparingKey = null
                 // The downloader and the session already named the step that failed; only
                 // speak when neither did.
                 val said = ResolveTrace.last
