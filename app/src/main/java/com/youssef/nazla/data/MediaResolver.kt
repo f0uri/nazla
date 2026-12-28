@@ -707,12 +707,14 @@ class MediaResolver(private val attest: YtPoToken? = null) {
      * A pin's file, from Pinterest's own answers.
      *
      * Two kinds of pin id are in circulation. The numeric id is the one Pinterest's web
-     * endpoint still understands, and one call returns the pin with its video_list. The ids
-     * the app now shares are opaque tokens (`e1_AfqPShz…`), and every endpoint that takes a
-     * pin id answers "Pin not found" for them while logged out - the pin page, the resource
-     * call, related pins, comments and oEmbed all refuse. The search feed is the one surface
-     * that still answers, so an opaque pin is found by its own title, which the share text
-     * carries, and the result is matched on the id from the link rather than on the order.
+     * endpoint still understands, and one call returns the pin with its video_list; a link
+     * shared out of the app lands on one (pin.it redirects to /pin/<number>/sent/). The other
+     * kind is the opaque token (`e1_AfqPShz…`) that Pinterest's search feed hands out, and
+     * every endpoint that takes a pin id answers "Pin not found" for it while logged out -
+     * the pin page, the resource call, related pins, comments and oEmbed all refuse. The
+     * search feed is the one surface that still answers, so an opaque pin is found by its own
+     * title, when the text that came with the link carries one, and the result is matched on
+     * the id from the link rather than on the order it comes back in.
      */
     private suspend fun pinterest(pin: PinRef, page: String, query: String?): Found? {
         if (pin.numeric) {
@@ -852,8 +854,8 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         for (form in forms) {
             when {
                 form.length in 6..25 && form.all { it.isDigit() } -> return PinRef(form, numeric = true)
-                // `e1_AfqPShz…`: forty-odd characters of url-safe base64, the id the search
-                // feed and the share sheet hand out now.
+                // `e1_AfqPShz…`: forty-odd characters of url-safe base64, the id Pinterest's
+                // search feed hands out, and the one nothing answers by id while logged out.
                 form.length >= 20 && form.all { it.isLetterOrDigit() || it == '_' || it == '-' } ->
                     return PinRef(form, numeric = false)
             }
