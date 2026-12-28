@@ -882,10 +882,11 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         if (isExternalEmbed(data)) return null
         val (mp4, hls) = pinVideoUrls(data)
         // 720p first: the V_EXP tiers are the same video at lower quality.
-        val candidates = LinkedHashSet<String>()
-        candidates += mp4.filter { it.contains("/720p/") || it.contains("_720w") }
-        candidates += mp4
-        for (url in hls) candidates += hlsToMp4(url)
+        val files = LinkedHashSet<String>()
+        files += mp4.filter { it.contains("/720p/") || it.contains("_720w") }
+        files += mp4
+        for (url in hls) files += hlsToMp4(url)
+        val candidates = av1Last(files)
         if (candidates.isEmpty()) {
             ResolveTrace.note("pinterest: the answer carries no video address")
             return null
@@ -912,6 +913,16 @@ class MediaResolver(private val attest: YtPoToken? = null) {
     }
 
     /**
+     * AV1 addresses last: the file downloads, but the phone's player may not decode it, and a
+     * video that saves and then shows nothing is worse than the h264 copy one address over.
+     */
+    internal fun av1Last(files: Collection<String>): List<String> {
+        val all = files.distinct()
+        return all.filterNot { it.contains("av1", ignoreCase = true) } +
+            all.filter { it.contains("av1", ignoreCase = true) }
+    }
+
+    /**
      * The files a pin's own page names in its markup.
      *
      * The page is still rendered for a numeric pin while logged out, and its payload carries
@@ -931,10 +942,11 @@ class MediaResolver(private val attest: YtPoToken? = null) {
             return null
         }
         val mp4 = urls.filter { it.endsWith(".mp4") }
-        val candidates = LinkedHashSet<String>()
-        candidates += mp4.filter { it.contains("/720p/") || it.contains("_720w") }
-        candidates += mp4
-        for (url in urls.filter { it.endsWith(".m3u8") }) candidates += hlsToMp4(url)
+        val files = LinkedHashSet<String>()
+        files += mp4.filter { it.contains("/720p/") || it.contains("_720w") }
+        files += mp4
+        for (url in urls.filter { it.endsWith(".m3u8") }) files += hlsToMp4(url)
+        val candidates = av1Last(files)
         for (url in candidates) {
             if (Http.downloads(url)) return Found(url)
         }

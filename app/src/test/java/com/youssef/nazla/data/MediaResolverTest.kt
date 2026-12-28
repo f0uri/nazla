@@ -178,4 +178,14 @@ class MediaResolverTest {
         )
         assertEquals(emptyList<String>(), media.hlsToMp4("https://example.com/a.m3u8"))
     }
+
+    @Test
+    fun theAv1CopyIsOfferedLast() {
+        // The page names both copies of the same video. AV1 saves fine and then shows nothing
+        // on a phone without a decoder, so the h264 address is the one tried first.
+        val h264 = "https://v1.pinimg.com/videos/iht/expMp4/aa/bb/cc/hash_720w.mp4"
+        val av1 = "https://v1.pinimg.com/videos/iht/av1Mp4-control-v4/aa/bb/cc/hash_720w.mp4"
+        assertEquals(listOf(h264, av1), media.av1Last(listOf(av1, h264)))
+        assertEquals(listOf(h264), media.av1Last(listOf(h264, h264)))
+    }
 }
