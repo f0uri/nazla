@@ -112,4 +112,70 @@ class MediaResolverTest {
         assertNull(media.youtubeId("https://youtu.be/"))
         assertNull(media.youtubeId("https://youtu.be/tooshort"))
     }
+
+    @Test
+    fun aPinIdIsReadFromEveryAddressShape() {
+        // The numeric id is the one Pinterest still answers by id.
+        assertEquals("123456789012345678", media.pinFrom("https://www.pinterest.com/pin/123456789012345678/")?.id)
+        assertTrue(media.pinFrom("https://www.pinterest.com/pin/123456789012345678/")!!.numeric)
+        assertEquals("123456789012345678", media.pinFrom("https://de.pinterest.com/pin/a-caption-slug--123456789012345678/")?.id)
+        assertTrue(media.pinFrom("https://www.pinterest.com/pin/a-caption-slug--123456789012345678/")!!.numeric)
+
+        // The id the search feed and the share sheet hand out now: opaque, and answered by
+        // nobody while logged out. It still has to be recognised, or the link reads as broken.
+        val opaque = "e1_AfqPShzQJ3ghPeUYfsQDaeyxwA-2_3AbCP85jPS4D5zNNfKz52xE8g"
+        assertEquals(opaque, media.pinFrom("https://www.pinterest.com/pin/$opaque/")?.id)
+        assertFalse(media.pinFrom("https://www.pinterest.com/pin/$opaque/")!!.numeric)
+        assertEquals(opaque, media.pinFrom("https://www.pinterest.com/pin/some-slug--$opaque/")?.id)
+
+        // Not a pin: a board, a profile, a search page.
+        assertNull(media.pinFrom("https://www.pinterest.com/someone/some-board/"))
+        assertNull(media.pinFrom("https://www.pinterest.com/search/pins/?q=cats"))
+    }
+
+    @Test
+    fun theShareTextIsTheSearchQuery() {
+        val link = "https://pin.it/2MHHK9W40"
+        assertEquals(
+            "Funny Cat Video: White Kitten Puts Both Paws Up",
+            media.pinQuery(
+                "Check out this Pin on Pinterest: Funny Cat Video: White Kitten Puts Both Paws Up https://pin.it/2MHHK9W40",
+                link
+            )
+        )
+        assertEquals(
+            "Funny Cat Video: White Kitten Puts Both Paws Up",
+            media.pinQuery("Funny Cat Video: White Kitten Puts Both Paws Up\nhttps://pin.it/2MHHK9W40", link)
+        )
+        // The share sheet's own sentence, with no title in it, is not a query.
+        assertNull(media.pinQuery("Check out this Pin on Pinterest: https://pin.it/2MHHK9W40", link))
+        assertNull(media.pinQuery("https://pin.it/2MHHK9W40", link))
+        assertNull(media.pinQuery(null, link))
+        // A paste carries no words, but the address may carry the title itself.
+        assertEquals(
+            "funny cat video",
+            media.pinQuery(null, "https://www.pinterest.com/pin/funny-cat-video--123456789012345678/")
+        )
+    }
+
+    @Test
+    fun everyHlsShapeYieldsTheMp4BesideIt() {
+        val iht = media.hlsToMp4("https://v1.pinimg.com/videos/iht/hls/1f/59/dd/1f59dd3d3513386aef8b7bfb2d97cb98.m3u8")
+        assertEquals(
+            listOf(
+                "https://v1.pinimg.com/videos/iht/expMp4/1f/59/dd/1f59dd3d3513386aef8b7bfb2d97cb98_720w.mp4",
+                "https://v1.pinimg.com/videos/iht/expMp4/1f/59/dd/1f59dd3d3513386aef8b7bfb2d97cb98_540w.mp4",
+                "https://v1.pinimg.com/videos/iht/expMp4/1f/59/dd/1f59dd3d3513386aef8b7bfb2d97cb98_360w.mp4",
+                "https://v1.pinimg.com/videos/iht/expMp4/1f/59/dd/1f59dd3d3513386aef8b7bfb2d97cb98_240w.mp4",
+                // The pins whose iht copy is refused answer on the mc path, same hash.
+                "https://v1.pinimg.com/videos/mc/720p/1f/59/dd/1f59dd3d3513386aef8b7bfb2d97cb98.mp4"
+            ),
+            iht
+        )
+        assertEquals(
+            listOf("https://v1.pinimg.com/videos/mc/720p/aa/bb/cc/aabbcc.mp4"),
+            media.hlsToMp4("https://v1.pinimg.com/videos/mc/hls/aa/bb/cc/aabbcc.m3u8")
+        )
+        assertEquals(emptyList<String>(), media.hlsToMp4("https://example.com/a.m3u8"))
+    }
 }

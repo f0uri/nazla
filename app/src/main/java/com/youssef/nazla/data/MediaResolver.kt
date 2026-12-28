@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -139,16 +140,17 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         Platform.X -> listOf(Service.FX, Service.LISTNR_BFF, Service.GENDOWNLOAD, Service.QUICKSAVE)
         Platform.FACEBOOK -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.SNAPCHAT -> listOf(Service.QUICKSAVE)
-        // GENDOWNLOAD last: the one route that never touches pinterest.com, so a block on
-        // Pinterest's own hosts still leaves a way through.
-        Platform.PINTEREST -> listOf(Service.PIN, Service.QUICKSAVE, Service.SAVEANYTHING, Service.GENDOWNLOAD)
+        // Pinterest is answered before this table is read: its own endpoints are the only ones
+        // that know a pin. The third-party services stay for an address that names no pin id,
+        // and they are skipped for the pin ids Pinterest hands out now, which they cannot read.
+        Platform.PINTEREST -> listOf(Service.QUICKSAVE, Service.SAVEANYTHING, Service.GENDOWNLOAD)
         Platform.TWITCH -> listOf(Service.SAVEANYTHING, Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.THREADS -> listOf(Service.GENDOWNLOAD)
         Platform.VIMEO -> listOf(Service.QUICKSAVE, Service.GENDOWNLOAD)
         Platform.NONE -> emptyList()
     }
 
-    suspend fun resolve(rawLink: String): Reel = withContext(Dispatchers.IO) {
+    suspend fun resolve(rawLink: String, shareText: String? = null): Reel = withContext(Dispatchers.IO) {
         ResolveTrace.clear()
         val target = platform(rawLink)
         val page = canonical(rawLink) ?: throw ReelResolver.Failure.NotFound()
@@ -179,13 +181,21 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         // loser is cancelled. Nothing waits on the slowest link in the chain. YouTube is the
         // exception: its whole chain runs at once, because one route dying there used to take
         // the whole platform down with it.
+        // Pinterest answers on its own, before anything else is asked: one call to Pinterest
+        // when it still knows the pin, one search when the pin id is the opaque kind, and
+        // nothing at all after that. Waiting on services that cannot read the id is the hang.
+        val pin = if (target == Platform.PINTEREST) pinReference(page) else null
+        val pinAnswer = if (pin != null) pinterest(pin, pinQuery(shareText, rawLink)) else null
+        val pinUnreadable = pin != null && pinAnswer == null && !pin.numeric
+
         val raced = when {
+            target == Platform.PINTEREST -> pinAnswer
             target == Platform.YOUTUBE -> raceAll(order, page, target, YOUTUBE_BUDGET_MS, YOUTUBE_ROUTE_CAP_MS)
             order.size >= 2 -> race(order[0], order[1], page, target)
             else -> null
         }
         var found = raced
-        if (found == null && target != Platform.YOUTUBE) {
+        if (found == null && target != Platform.YOUTUBE && !pinUnreadable) {
             for (service in order) {
                 found = runCatching { ask(service, page, target) }.getOrNull()
                 if (found != null) break
@@ -410,8 +420,8 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/126.0.0.0 Mobile Safari/537.36"
-        /** `/pin/<id>/` and the slug form `/pin/<slug>--<id>/`. */
-        val PIN_ID = Regex("""/pin/(?:[\w-]+--)?(\d{6,25})""")
+        /** `/pin/<id>/`, the slug form `/pin/<slug>--<id>/`, and every country host. */
+        val PIN_PATH = Regex("""/pin/([^/?#]+)""")
         val PIN_IT = Regex("""pin\.it/([A-Za-z0-9]+)""")
 
     }
@@ -457,7 +467,7 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         Service.TIKWM -> tikwm(page)
         Service.FX -> fxtwitter(page)
         Service.EMBED -> embed(page)
-        Service.PIN -> pinterestPin(page)
+        Service.PIN -> pinReference(page)?.let { pinterest(it, null) }
         Service.NEWPIPE -> newpipeRoute(page)
         Service.YT_ANDROID -> ytPlayer(page, YT_ANDROID, "android", attested = true, required = true)
         Service.YT_IOS -> ytPlayer(page, YT_IOS, "ios", attested = true, required = false)
@@ -678,47 +688,136 @@ class MediaResolver(private val attest: YtPoToken? = null) {
     }
 
     /**
-     * Pinterest's own JSON answers for a pin, so no third-party service is asked first. The
-     * resource endpoint needs one header (`X-Pinterest-PWS-Handler`) and no cookies; without
-     * that header the very same call is a 403.
+     * A pin's file, from Pinterest's own answers.
+     *
+     * Two kinds of pin id are in circulation. The numeric id is the one Pinterest's web
+     * endpoint still understands, and one call returns the pin with its video_list. The ids
+     * the app now shares are opaque tokens (`e1_AfqPShz…`), and every endpoint that takes a
+     * pin id answers "Pin not found" for them while logged out - the pin page, the resource
+     * call, related pins, comments and oEmbed all refuse. The search feed is the one surface
+     * that still answers, so an opaque pin is found by its own title, which the share text
+     * carries, and the result is matched on the id from the link rather than on the order.
      */
-    private fun pinterestPin(page: String): Found? {
-        val id = pinId(page) ?: run {
-            ResolveTrace.note("pinterest: no pin id from " + ResolveTrace.host(page))
+    private suspend fun pinterest(pin: PinRef, query: String?): Found? {
+        if (pin.numeric) {
+            val data = pinData(pin.id)
+            if (data == null) {
+                ResolveTrace.note("pinterest: no JSON for pin " + pin.id)
+                return null
+            }
+            val file = pinFound(data)
+            if (file == null) ResolveTrace.note("pinterest: pin " + pin.id + " answered without a playable file")
+            return file
+        }
+        if (query.isNullOrBlank()) {
+            ResolveTrace.note("pinterest: new-style pin id, and no title came with the link")
             return null
         }
-        val data = pinData(id) ?: run {
-            ResolveTrace.note("pinterest: no JSON for pin " + id)
+        val data = pinBySearch(query, pin.id) ?: run {
+            ResolveTrace.note("pinterest: pin " + pin.id.take(14) + " is not in the search feed")
             return null
         }
-        // A pin that embeds YouTube or Vimeo has no file of its own to fetch.
-        if (isExternalEmbed(data)) return null
-        val (mp4, hls) = pinVideoUrls(data)
-        // 720p first: the V_EXP tiers are the same video at lower quality.
-        val preferred = mp4.filter { it.contains("/720p/") || it.contains("_720w") }
-        val ordered = preferred + mp4.filterNot { it.contains("/720p/") || it.contains("_720w") }
-        val candidates = ordered + hls.flatMap { hlsToMp4(it) }
-        val thumbnail = data.optJSONObject("images")?.optJSONObject("orig")?.optString("url").orEmpty()
-        if (candidates.isEmpty()) ResolveTrace.note("pinterest: pin " + id + " carries no video address")
-        for (url in candidates) {
-            if (Http.downloads(url)) return Found(url, thumbnail = thumbnail)
+        return pinFound(data)
+    }
+
+    /**
+     * The search feed, asked for the pin's title.
+     *
+     * It answers while logged out, about seventeen pins a page. The id from the link decides
+     * which of them is the pin that was shared; a page that does not carry it is followed once
+     * with the bookmark the answer hands back, and then the search is over.
+     */
+    private fun pinBySearch(query: String, id: String): JSONObject? {
+        var bookmark = ""
+        repeat(2) { page ->
+            if (page > 0 && bookmark.isEmpty()) return null
+            val options = JSONObject()
+                .put("query", query)
+                .put("scope", "pins")
+                .put("bookmarks", JSONArray().put(bookmark))
+            val data = JSONObject().put("options", options).put("context", JSONObject())
+            val url = "https://www.pinterest.com/resource/BaseSearchResource/get/".toHttpUrl().newBuilder()
+                .addQueryParameter("data", data.toString())
+                .addQueryParameter("source_url", "/search/pins/?q=" + query)
+                .build()
+            val body = Http.text(
+                url.toString(),
+                timeoutMs = 5000,
+                headers = mapOf("X-Pinterest-PWS-Handler" to "www/search/pins.js")
+            ) ?: return null
+            val response = runCatching { JSONObject(body).optJSONObject("resource_response") }.getOrNull() ?: return null
+            val results = response.optJSONObject("data")?.optJSONArray("results") ?: return null
+            for (i in 0 until results.length()) {
+                val pin = results.optJSONObject(i) ?: continue
+                if (pin.optString("id") == id) return pin
+            }
+            bookmark = response.optString("bookmark")
         }
         return null
     }
 
-    /** The id is in the address, except for a pin.it short link, which has to land first. */
-    private fun pinId(link: String): String? {
-        PIN_ID.find(link)?.let { return it.groupValues[1] }
+    /** The words a share carried besides the link: the pin's own title, when the app sent one. */
+    internal fun pinQuery(shareText: String?, link: String): String? {
+        shareText?.let { cleanShareText(it) }?.let { return it }
+        // Some addresses carry the title themselves: /pin/a-funny-cat--<id>/.
+        val segment = PIN_PATH.find(link)?.groupValues?.get(1).orEmpty()
+        if (!segment.contains("--")) return null
+        val slug = segment.substringBeforeLast("--").replace('-', ' ').trim()
+        return slug.takeIf { it.length >= 8 && it.count { c -> c == ' ' } >= 1 }?.take(120)
+    }
+
+    private fun cleanShareText(text: String): String? {
+        var words = Regex("""https?://\S+""").replace(text, " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        for (prefix in listOf(
+            "Check out this Pin on Pinterest",
+            "I found this Pin on Pinterest",
+            "Check out this Pin",
+            "Pin on Pinterest"
+        )) {
+            if (words.startsWith(prefix, ignoreCase = true)) {
+                words = words.drop(prefix.length).trim().trimStart(':', '-', '|').trim()
+            }
+        }
+        words = words.trim('.', ',', ':', ';', '-', '|', '"', '\'', '/')
+        // A share that carries only the address, or the share sheet's own sentence, has
+        // nothing in it that could find a pin.
+        return words.takeIf { it.length >= 8 && it.count { c -> c == ' ' } >= 1 }?.take(120)
+    }
+
+    /** A pin's id and which kind it is: Pinterest only answers the numeric ones by id now. */
+    internal class PinRef(val id: String, val numeric: Boolean)
+
+    /** The id in the address, except for a pin.it short link, which has to land first. */
+    private fun pinReference(link: String): PinRef? {
+        pinFrom(link)?.let { return it }
         val code = PIN_IT.find(link)?.groupValues?.get(1) ?: return null
         val landed = Http.finalUrl("https://api.pinterest.com/url_shortener/$code/redirect/")
             ?: Http.finalUrl("https://pin.it/$code")
             ?: return null
-        PIN_ID.find(landed)?.let { return it.groupValues[1] }
+        pinFrom(landed)?.let { return it }
         // The landing page sometimes carries no /pin/<id> (a login wall, an expired invite).
         // The redirect that got us there still names it in its Location header.
         val location = Http.location("https://api.pinterest.com/url_shortener/$code/redirect/")
         ResolveTrace.note("pinterest: landing " + ResolveTrace.host(landed) + " had no pin id, Location " + (location ?: "none"))
-        return location?.let { PIN_ID.find(it)?.groupValues?.get(1) }
+        return location?.let { pinFrom(it) }
+    }
+
+    /** `/pin/<id>/`, `/pin/<slug>--<id>/`, or the same under a country host. */
+    internal fun pinFrom(link: String): PinRef? {
+        val segment = PIN_PATH.find(link)?.groupValues?.get(1) ?: return null
+        val forms = listOf(segment.substringAfterLast("--"), segment).distinct()
+        for (form in forms) {
+            when {
+                form.length in 6..25 && form.all { it.isDigit() } -> return PinRef(form, numeric = true)
+                // `e1_AfqPShz…`: forty-odd characters of url-safe base64, the id the search
+                // feed and the share sheet hand out now.
+                form.length >= 20 && form.all { it.isLetterOrDigit() || it == '_' || it == '-' } ->
+                    return PinRef(form, numeric = false)
+            }
+        }
+        return null
     }
 
     private fun pinData(id: String): JSONObject? {
@@ -734,6 +833,41 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         return runCatching {
             JSONObject(body).optJSONObject("resource_response")?.optJSONObject("data")
         }.getOrNull()
+    }
+
+    /** The file in a pin's answer: the direct mp4 first, then the mp4 beside the HLS hash. */
+    private fun pinFound(data: JSONObject): Found? {
+        // A pin that embeds YouTube or Vimeo has no file of its own to fetch.
+        if (isExternalEmbed(data)) return null
+        val (mp4, hls) = pinVideoUrls(data)
+        // 720p first: the V_EXP tiers are the same video at lower quality.
+        val candidates = LinkedHashSet<String>()
+        candidates += mp4.filter { it.contains("/720p/") || it.contains("_720w") }
+        candidates += mp4
+        for (url in hls) candidates += hlsToMp4(url)
+        if (candidates.isEmpty()) {
+            ResolveTrace.note("pinterest: the answer carries no video address")
+            return null
+        }
+        val thumbnail = pinThumbnail(data)
+        for (url in candidates) {
+            if (Http.downloads(url)) return Found(url, thumbnail = thumbnail)
+        }
+        ResolveTrace.note("pinterest: " + candidates.size + " addresses, none played")
+        return null
+    }
+
+    /** The poster the answer already carries, so the card has a picture before the fetch. */
+    private fun pinThumbnail(data: JSONObject): String {
+        data.optJSONObject("images")?.optJSONObject("orig")?.optString("url")?.let {
+            if (it.isNotEmpty()) return it
+        }
+        val list = data.optJSONObject("videos")?.optJSONObject("video_list") ?: return ""
+        for (key in list.keys()) {
+            val url = list.optJSONObject(key)?.optString("thumbnail").orEmpty()
+            if (url.isNotEmpty()) return url
+        }
+        return ""
     }
 
     /** A pin keeps its video on the pin itself, or, for an Idea Pin, in its pages. */
@@ -765,15 +899,24 @@ class MediaResolver(private val attest: YtPoToken? = null) {
         return mp4.toList() to hls.toList()
     }
 
-    /** HLS-only pins: the same hash is served as a progressive file one path over. */
-    private fun hlsToMp4(m3u8: String): List<String> = when {
-        m3u8.contains("/videos/iht/hls/") -> {
+    /**
+     * HLS-only pins: the same hash is served as a progressive file one path over.
+     *
+     * Most pins answer at /videos/iht/expMp4/<path>/<hash>_<width>w.mp4. The rest refuse that
+     * path at every width and answer at /videos/mc/720p/<path>/<hash>.mp4 instead, so both
+     * shapes are offered and the first one that plays wins.
+     */
+    internal fun hlsToMp4(m3u8: String): List<String> {
+        val out = LinkedHashSet<String>()
+        if (m3u8.contains("/videos/iht/hls/")) {
             val base = m3u8.replace("/videos/iht/hls/", "/videos/iht/expMp4/").removeSuffix(".m3u8")
-            listOf("_720w", "_540w", "_360w", "_240w").map { base + it + ".mp4" }
+            for (width in listOf("_720w", "_540w", "_360w", "_240w")) out += base + width + ".mp4"
+            out += m3u8.replace("/videos/iht/hls/", "/videos/mc/720p/").removeSuffix(".m3u8") + ".mp4"
         }
-        m3u8.contains("/videos/mc/hls/") ->
-            listOf(m3u8.replace("/videos/mc/hls/", "/videos/mc/720p/").removeSuffix(".m3u8") + ".mp4")
-        else -> emptyList()
+        if (m3u8.contains("/videos/mc/hls/")) {
+            out += m3u8.replace("/videos/mc/hls/", "/videos/mc/720p/").removeSuffix(".m3u8") + ".mp4"
+        }
+        return out.toList()
     }
 
     /** `domain` says where the pin came from; an embed is a YouTube or Vimeo player. */

@@ -134,6 +134,9 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
 
     private var job: Job? = null
     private var pendingLink: String? = null
+
+    /** The words a share carried besides the link; Pinterest's search needs the pin's title. */
+    private var shareHint: String? = null
     private var lastReel: Reel? = null
     private var localDurationMs = 0L
 
@@ -248,7 +251,8 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         toastKey?.let { _toast.value = it }
     }
 
-    fun setLink(value: String) {
+    fun setLink(value: String, shareText: String? = null) {
+        shareHint = shareText
         if (_playback.value?.streaming == true) stopPlayback()
         _link.value = value
         // Clearing the field puts the screen back to its empty state: the player goes
@@ -300,7 +304,7 @@ class NazlaViewModel(application: Application) : AndroidViewModel(application) {
         job = viewModelScope.launch {
             _stage.value = Stage.Resolving
             try {
-                val reel = resolver.resolve(link)
+                val reel = resolver.resolve(link, shareHint)
                 lastReel = reel
                 dropOtherPrepared(reel.code)
                 val variant = pickVariant(reel)

@@ -94,7 +94,9 @@ class MainActivity : ComponentActivity() {
             ?: intent.getStringExtra(Intent.EXTRA_HTML_TEXT)
             ?: return
         val link = com.youssef.nazla.data.MediaResolver().firstLink(text) ?: return
-        vm.setLink(link)
+        // The words around the link go with it: a Pinterest share carries the pin's title,
+        // and that title is how the pin is found while logged out.
+        vm.setLink(link, text)
         vm.analyze()
     }
 }

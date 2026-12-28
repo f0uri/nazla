@@ -28,7 +28,7 @@ class ReelResolver(context: android.content.Context? = null) {
 
     fun extractCode(link: String): String? = media.instagramCode(link)
 
-    suspend fun resolve(rawLink: String): Reel = withContext(Dispatchers.IO) {
-        media.resolve(rawLink)
+    suspend fun resolve(rawLink: String, shareText: String? = null): Reel = withContext(Dispatchers.IO) {
+        media.resolve(rawLink, shareText)
     }
 }
